@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gerador de exercícios C++</title>
+    <meta name="description" content="Gere listas de exercícios e ideias de projetos em C++, com correção automática e revisão por IA." />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧩</text></svg>" />
+    <script>
+      // Aplica o tema salvo antes de desenhar a página (evita "piscar").
+      try {
+        const t = localStorage.getItem('gcpp:theme');
+        document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      } catch {}
+    </script>
+    <link rel="stylesheet" href="/css/style.css" />
+  </head>
+  <body>
+    <div class="layout">
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar-head">
+          <button class="workspace" id="home-link" title="Início">
+            <span class="workspace-icon">🧩</span>
+            <span>Gerador C++</span>
+          </button>
+          <button class="icon-btn only-mobile" id="close-sidebar" aria-label="Fechar menu">✕</button>
+        </div>
+
+        <nav class="sidebar-section">
+          <div class="sidebar-label">Atual</div>
+          <div id="current-entry"></div>
+        </nav>
+
+        <nav class="sidebar-section grow">
+          <div class="sidebar-label">
+            Histórico
+            <button class="link-btn" id="clear-history" hidden>limpar</button>
+          </div>
+          <ul class="history" id="history"></ul>
+        </nav>
+
+        <div class="sidebar-foot">
+          <button class="theme-toggle" id="theme-toggle" aria-label="Alternar tema dia/noite">
+            <span class="theme-opt" data-opt="light">☀️ Dia</span>
+            <span class="theme-opt" data-opt="dark">🌙 Noite</span>
+          </button>
+          <div class="status-line" id="status-line"></div>
+        </div>
+      </aside>
+
+      <main class="main">
+        <header class="topbar">
+          <button class="icon-btn only-mobile" id="open-sidebar" aria-label="Abrir menu">☰</button>
+          <div class="breadcrumb" id="breadcrumb">Início</div>
+        </header>
+        <div class="page" id="page"></div>
+      </main>
+    </div>
+
+    <dialog id="password-dialog">
+      <form method="dialog" id="password-form">
+        <h3>Senha do app</h3>
+        <p class="muted">Este site está protegido. Digite a senha definida em <code>APP_PASSWORD</code>.</p>
+        <input type="password" id="password-input" autocomplete="current-password" required />
+        <div class="row end">
+          <button class="btn" value="cancel" formnovalidate>Cancelar</button>
+          <button class="btn primary" value="ok">Entrar</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script type="module" src="/js/app.js"></script>
+  </body>
+</html>

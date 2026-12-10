@@ -1,0 +1,14 @@
+{
+  "name": "gerador-cpp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Gerador de exercícios e projetos de C++ com correção automática (Judge0) e revisão por IA (Gemini).",
+  "type": "module",
+  "scripts": {
+    "dev": "node dev-server.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
