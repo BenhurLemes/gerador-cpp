@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { parseJsonLoose } from '../api/_lib/ai.js';
 import { normalizeOutput, outputsMatch } from '../api/_lib/judge0.js';
 import { parseGithubUrl } from '../api/_lib/github.js';
+import { toResult } from '../api/_lib/wandbox.js';
 import generateExercises from '../api/generate-exercises.js';
 import runTests from '../api/run-tests.js';
 import reviewExercise from '../api/review-exercise.js';
@@ -96,58 +97,67 @@ test('APP_PASSWORD protege as rotas', async () => {
   assert.equal((await call(generateExercises, { difficulty: 'facil' })).statusCode, 401);
 });
 
-test('run-tests: usa a saída da referência como esperado e compara', async () => {
+// Wandbox simulado: "aluno" soma os números; "ref" também, mas o teste 2 da IA está errado.
+function fakeWandbox(handlerFn) {
   const sent = [];
-  globalThis.fetch = async (url, opts = {}) => {
-    if (opts.method === 'POST') {
-      const subs = JSON.parse(opts.body).submissions;
-      sent.push(...subs);
-      return { ok: true, status: 201, json: async () => subs.map((_, i) => ({ token: `t${i}` })) };
-    }
-    // aluno imprime "3"; referência imprime "3\n" e "5\n"
-    const b = (s) => Buffer.from(s).toString('base64');
-    return {
-      ok: true,
-      status: 200,
-      json: async () => ({
-        submissions: [
-          { status: { id: 3, description: 'Accepted' }, stdout: b('3\n') },
-          { status: { id: 3, description: 'Accepted' }, stdout: b('4\n') },
-          { status: { id: 3, description: 'Accepted' }, stdout: b('3\n') },
-          { status: { id: 3, description: 'Accepted' }, stdout: b('5\n') },
-        ],
-      }),
-    };
+  globalThis.fetch = async (url, opts) => {
+    assert.match(url, /wandbox\.org\/api\/compile\.json$/);
+    const body = JSON.parse(opts.body);
+    sent.push(body);
+    return { ok: true, status: 200, json: async () => handlerFn(body) };
   };
+  return sent;
+}
+const sum = (stdin) => String(stdin.split(/\s+/).filter(Boolean).map(Number).reduce((a, b) => a + b, 0)) + '\n';
+
+test('run-tests (Wandbox): usa a saída da referência como esperado e compara', async () => {
+  delete process.env.JUDGE0_RAPIDAPI_KEY;
+  const sent = fakeWandbox((b) => ({ status: '0', program_output: b.code === 'aluno' && b.stdin === '2 3' ? '6\n' : sum(b.stdin) }));
   const res = await call(runTests, {
     code: 'aluno',
     reference: 'ref',
     validateReference: true,
     tests: [
       { input: '1 2', expected: '3' },
-      { input: '2 3', expected: '6' }, // a IA errou: referência diz 5
+      { input: '2 3', expected: '6' }, // a IA errou: a referência diz 5
     ],
   });
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
   assert.equal(sent.length, 4);
-  assert.equal(sent[0].language_id, 54);
+  assert.equal(sent[0].compiler, 'gcc-head');
+  assert.match(sent[0]['compiler-option-raw'], /-std=c\+\+17/);
   assert.equal(res.body.correctedTests[1].expected, '5\n');
   assert.equal(res.body.passed, 1);
   assert.equal(res.body.results[1].status, 'Resposta errada');
 });
 
-test('run-tests: erro de compilação', async () => {
+test('run-tests (Wandbox): erro de compilação para no primeiro teste', async () => {
+  delete process.env.JUDGE0_RAPIDAPI_KEY;
+  const sent = fakeWandbox(() => ({ status: '1', compiler_error: 'prog.cc:1:1: error: expected ;' }));
+  const res = await call(runTests, { code: 'x', tests: [{ input: '', expected: '' }, { input: '1', expected: '1' }] });
+  assert.equal(res.body.compileError, 'prog.cc:1:1: error: expected ;');
+  assert.equal(sent.length, 1);
+});
+
+test('Wandbox: warnings não contam como erro e falhas de execução são detectadas', () => {
+  assert.equal(toResult({ status: '0', compiler_error: 'warning: unused', program_output: '1' }).kind, 'ok');
+  assert.equal(toResult({ status: '139', signal: 'Segmentation fault', program_output: '' }).kind, 'runtime_error');
+  assert.equal(toResult({ status: '137', signal: 'Killed' }).kind, 'timeout');
+});
+
+test('run-tests (Judge0 próprio): continua funcionando quando configurado', async () => {
   const b = (s) => Buffer.from(s).toString('base64');
-  globalThis.fetch = async (url, opts = {}) =>
-    opts.method === 'POST'
-      ? { ok: true, status: 201, json: async () => [{ token: 'a' }] }
-      : {
-          ok: true,
-          status: 200,
-          json: async () => ({ submissions: [{ status: { id: 6, description: 'Compilation Error' }, compile_output: b('erro: falta ;') }] }),
-        };
-  const res = await call(runTests, { code: 'x', tests: [{ input: '', expected: '' }] });
-  assert.equal(res.body.compileError, 'erro: falta ;');
+  let n = 0;
+  globalThis.fetch = async (url, opts = {}) => {
+    assert.match(url, /rapidapi/);
+    if (opts.method === 'POST') {
+      n = JSON.parse(opts.body).submissions.length;
+      return { ok: true, status: 201, json: async () => Array.from({ length: n }, (_, i) => ({ token: `t${i}` })) };
+    }
+    return { ok: true, status: 200, json: async () => ({ submissions: Array.from({ length: n }, () => ({ status: { id: 3, description: 'Accepted' }, stdout: b('3\n') })) }) };
+  };
+  const res = await call(runTests, { code: 'x', tests: [{ input: '1 2', expected: '3' }, { input: '0 3', expected: '3' }] });
+  assert.equal(res.body.passed, 2, JSON.stringify(res.body));
 });
 
 test('review-exercise: normaliza o veredito', async () => {

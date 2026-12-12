@@ -64,7 +64,7 @@ function renderSidebar() {
   if (serverStatus) {
     const ai = serverStatus.ai;
     $('status-line').textContent =
-      `IA (${ai.provider}): ${ai.configured ? 'ok' : 'sem chave'} · Judge0: ${serverStatus.judge0.configured ? 'ok' : 'sem chave'}`;
+      `IA (${ai.provider}): ${ai.configured ? 'ok' : 'sem chave'} · Compilador: ${serverStatus.runner?.name || '?'}`;
   }
 }
 
@@ -161,20 +161,17 @@ function renderHome() {
     h(
       'div.cards',
       card('📝', 'Exercícios', '10 desafios variados por lista, sem repetir temas do seu histórico, com diagramas quando ajudam.'),
-      card('⚙️', 'Correção automática', 'Seu código é compilado e executado contra casos de teste (Judge0).'),
+      card('⚙️', 'Correção automática', 'Seu código é compilado e executado contra casos de teste, de graça e sem chave (Wandbox).'),
       card('🤖', 'Revisão por IA', 'Diz se está certo, sugere melhorias e explica como fazer quando está errado.'),
       card('🏗️', 'Projetos', 'Ideias para o portfólio. Envie o código colado ou o link do repositório no GitHub.'),
     ),
   );
-  if (serverStatus && (!serverStatus.ai.configured || !serverStatus.judge0.configured)) {
+  if (serverStatus && !serverStatus.ai.configured) {
     page.append(
       callout(
         '⚠️',
         'yellow',
-        !serverStatus.ai.configured ? 'A chave da IA ainda não foi configurada no servidor. ' : '',
-        !serverStatus.judge0.configured
-          ? 'O Judge0 não está configurado: a correção vai usar só a IA, sem rodar testes. '
-          : '',
+        'A chave da IA ainda não foi configurada no servidor. ',
         'Veja o README do repositório.',
       ),
     );
@@ -348,7 +345,7 @@ function renderExercise(item, ex, index) {
         { disabled: busy.has(ex.id), onclick: () => correctExercise(item, ex, index) },
         ex.review || ex.run ? '🔁 Corrigir de novo' : '▶️ Corrigir',
       ),
-      h('span.muted', serverStatus?.judge0.configured === false ? 'Só revisão por IA (Judge0 não configurado).' : 'Compila, roda os testes e pede a revisão da IA.'),
+      h('span.muted', 'Compila, roda os testes e pede a revisão da IA.'),
     ),
     exerciseResult(ex),
   );
@@ -368,28 +365,26 @@ async function correctExercise(item, ex, index) {
   ex.runError = null;
   let summary = null;
 
-  if (serverStatus?.judge0.configured !== false) {
-    busy.set(ex.id, 'Compilando e rodando os testes…');
-    refreshExercise(item, ex, index);
-    try {
-      const run = await api.runTests({
-        code,
-        tests: ex.tests,
-        reference: ex.reference,
-        validateReference: !ex.testsValidated,
-      });
-      if (run.correctedTests) {
-        ex.tests = run.correctedTests;
-        ex.testsValidated = true;
-      }
-      ex.run = run;
-      summary = run;
-    } catch (err) {
-      ex.run = null;
-      ex.runError = err.message;
+  busy.set(ex.id, 'Compilando e rodando os testes…');
+  refreshExercise(item, ex, index);
+  try {
+    const run = await api.runTests({
+      code,
+      tests: ex.tests,
+      reference: ex.reference,
+      validateReference: !ex.testsValidated,
+    });
+    if (run.correctedTests) {
+      ex.tests = run.correctedTests;
+      ex.testsValidated = true;
     }
-    save();
+    ex.run = run;
+    summary = run;
+  } catch (err) {
+    ex.run = null;
+    ex.runError = err.message;
   }
+  save();
 
   busy.set(ex.id, 'A IA está revisando o seu código…');
   refreshExercise(item, ex, index);
