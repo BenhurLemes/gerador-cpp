@@ -1,5 +1,5 @@
-// Cliente do Judge0: compila e executa código C++ contra casos de teste.
-// Usa submissões em lote para gastar poucas requisições da cota gratuita.
+// Cliente do Judge0 (opcional): use só se tiver uma instância própria (auto-hospedada)
+// ou uma chave. Usa submissões em lote para gastar poucas requisições.
 
 import { HttpError } from './http.js';
 
@@ -92,6 +92,23 @@ export async function runBatch(jobs) {
     }
   }
   return results;
+}
+
+/** Converte o resultado do Judge0 no formato comum do app. */
+export async function runJobs(jobs) {
+  const raw = await runBatch(jobs);
+  return raw.map((r) => {
+    if (r.statusId === 3) return { kind: 'ok', stdout: r.stdout, stderr: r.stderr, compileOutput: r.compileOutput, status: 'Executou', time: r.time };
+    if (r.statusId === 6) return { kind: 'compile_error', stdout: '', stderr: '', compileOutput: r.compileOutput || r.message, status: 'Erro de compilação' };
+    return {
+      kind: r.statusId === 5 ? 'timeout' : 'runtime_error',
+      stdout: r.stdout,
+      stderr: [r.stderr, r.message].filter(Boolean).join('\n'),
+      compileOutput: r.compileOutput,
+      status: r.status,
+      time: r.time,
+    };
+  });
 }
 
 /** Compara saídas ignorando espaços no fim das linhas e linhas vazias no final. */
