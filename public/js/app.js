@@ -96,21 +96,66 @@ function generateButtons(big = false) {
   ];
 }
 
+// Gera a lista em partes: primeiro os 10 temas, depois 2 exercícios por chamada, em paralelo.
+// Assim cada chamada ao servidor termina bem antes do limite de tempo da Vercel.
+const PER_CALL = 2;
+
+async function generateExerciseList(level, avoid) {
+  setGenProgress('Escolhendo 10 temas novos…');
+  const { themes } = await api.generateThemes(level, avoid);
+  const chunks = [];
+  for (let i = 0; i < themes.length; i += PER_CALL) chunks.push(themes.slice(i, i + PER_CALL));
+  let done = 0;
+  setGenProgress(`Escrevendo os exercícios (0 de ${themes.length})…`);
+  const parts = await Promise.all(
+    chunks.map(async (chunk, i) => {
+      await new Promise((r) => setTimeout(r, i * 400)); // espaça as chamadas (limite por minuto do plano gratuito)
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const { exercises } = await api.generateExercises(level, chunk);
+          done += exercises.length;
+          setGenProgress(`Escrevendo os exercícios (${Math.min(done, themes.length)} de ${themes.length})…`);
+          return exercises;
+        } catch (err) {
+          if (attempt === 1) {
+            console.warn('Parte da lista falhou:', err);
+            return { error: err };
+          }
+          await new Promise((r) => setTimeout(r, 2500));
+        }
+      }
+    }),
+  );
+  const exercises = parts.filter(Array.isArray).flat();
+  const firstError = parts.find((p) => p && p.error)?.error;
+  if (exercises.length < 5) throw firstError || new Error('A IA gerou poucos exercícios.');
+  if (firstError) toast(`Gerei ${exercises.length} de ${themes.length} exercícios (${firstError.message}).`, 7000);
+  return exercises;
+}
+
+let genProgress = '';
+function setGenProgress(text) {
+  genProgress = text;
+  const el = document.getElementById('gen-progress');
+  if (el) el.textContent = text;
+}
+
 async function generate(type) {
   if (generating) return;
   generating = type;
+  genProgress = '';
   view = 'item';
   render();
   try {
     const avoid = store.usedThemes(state, type);
     const base = { id: store.newId(), difficulty, createdAt: new Date().toISOString() };
     if (type === 'exercises') {
-      const data = await api.generateExercises(difficulty, avoid);
+      const exercises = await generateExerciseList(difficulty, avoid);
       store.pushCurrent(state, {
         ...base,
         type,
         title: `Lista ${LEVEL_LABEL[difficulty]} · ${formatDate(base.createdAt)}`,
-        exercises: data.exercises.map((ex) => ({ ...ex, code: '', status: 'pendente' })),
+        exercises: exercises.map((ex, i) => ({ ...ex, id: `ex${i + 1}`, code: '', status: 'pendente' })),
       });
     } else {
       const data = await api.generateProject(difficulty, avoid);
@@ -189,11 +234,8 @@ function renderGenerating() {
     'div',
     h('div.page-icon', generating === 'exercises' ? '📝' : '🏗️'),
     h('h1.page-title', `${what}…`),
-    loading(
-      generating === 'exercises'
-        ? 'Escolhendo temas novos e escrevendo enunciados e testes. Leva por volta de 30 segundos.'
-        : 'Leva alguns segundos.',
-    ),
+    loading(generating === 'exercises' ? genProgress || 'Começando…' : 'Leva alguns segundos.', 'gen-progress'),
+    generating === 'exercises' ? h('p.muted', { style: 'font-size:13px' }, 'Costuma levar de 20 a 40 segundos.') : null,
     ...Array.from({ length: 6 }, (_, i) => h('div.skeleton', { style: `width:${90 - i * 9}%` })),
   );
 }

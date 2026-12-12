@@ -59,7 +59,7 @@ public/            site estático (HTML, CSS, JS sem build)
   js/storage.js    histórico e tema no localStorage
   vendor/          marked e DOMPurify (Markdown seguro)
 api/               funções serverless da Vercel
-  generate-exercises.js, generate-project.js
+  generate-themes.js, generate-exercises.js (lista gerada em partes), generate-project.js
   run-tests.js     compila e roda os testes (Wandbox ou Judge0)
   review-exercise.js, review-project.js
   _lib/            IA, compiladores, GitHub e utilitários

@@ -72,8 +72,8 @@ export function toast(message, ms = 4000) {
   setTimeout(() => el.remove(), ms);
 }
 
-export function loading(text) {
-  return h('div.loading', h('div.spinner'), h('span', text));
+export function loading(text, id) {
+  return h('div.loading', h('div.spinner'), h('span', { id }, text));
 }
 
 export function callout(icon, color, ...content) {
