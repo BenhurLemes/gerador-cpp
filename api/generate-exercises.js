@@ -1,42 +1,14 @@
-// POST /api/generate-exercises  { difficulty, avoidThemes: string[], topic?: { categoryId, topicId? } }
-// Gera 10 exercícios variados. Primeiro escolhe 10 temas distintos (rápido),
-// depois gera os exercícios em duas chamadas paralelas para caber no tempo da Vercel.
+// POST /api/generate-exercises  { difficulty, themes: [{theme, concept}], topic?: { categoryId, topicId? } }  (até 3 temas por chamada)
+// Passo 2 da geração: escreve os exercícios (enunciado, testes e solução de referência)
+// para os temas recebidos. O navegador chama várias vezes em paralelo, com poucos temas
+// por vez, para cada chamada terminar bem antes do limite de 60 s da Vercel.
 
 import { askJson } from './_lib/ai.js';
 import { handler, requireDifficulty, DIFFICULTY_LABEL, HttpError } from './_lib/http.js';
-import { LEVEL_GUIDE, DIAGRAM_RULES, SYSTEM_TEACHER, TESTABLE_RULE, listAvoid } from './_lib/prompts.js';
+import { LEVEL_GUIDE, DIAGRAM_RULES, SYSTEM_TEACHER, focusText } from './_lib/prompts.js';
 import { readTopic } from './_lib/topic.js';
-import { topicPrompt } from '../public/js/topics.js';
 
-const COUNT = 10;
-
-function focusText(sel) {
-  if (!sel) return '';
-  return `
-FOCO OBRIGATÓRIO: todos os exercícios devem treinar o tema abaixo, cada um com um subtema ou ângulo diferente
-(do uso básico ao mais elaborado, adaptado ao nível pedido).
-${topicPrompt(sel)}
-${TESTABLE_RULE}
-`;
-}
-
-async function pickThemes(difficulty, avoid, sel) {
-  const data = await askJson({
-    system: SYSTEM_TEACHER,
-    temperature: 1,
-    prompt: `Escolha ${COUNT} temas DIFERENTES entre si para exercícios de programação em C++, nível ${DIFFICULTY_LABEL[difficulty]}.
-${LEVEL_GUIDE[difficulty]}${sel ? '\n(Se o tema escolhido for além desse guia, use o guia só para calibrar a dificuldade.)' : ''}
-${focusText(sel)}
-Varie ${sel ? 'o subtema' : 'o conceito de programação treinado'} E o contexto da história (jogos, finanças, ciência, esportes, música, logística, biologia, etc.).
-NÃO repita nem faça variações próximas destes temas já usados:
-${listAvoid(avoid)}
-
-Responda: {"themes": [{"theme": "nome curto do tema", "concept": "conceito de programação treinado"}]} com exatamente ${COUNT} itens.`,
-  });
-  const themes = Array.isArray(data.themes) ? data.themes.slice(0, COUNT) : [];
-  if (themes.length < COUNT) throw new HttpError(502, 'A IA não gerou temas suficientes. Tente de novo.');
-  return themes;
-}
+const MAX_PER_CALL = 3;
 
 async function buildExercises(difficulty, themes, sel) {
   const data = await askJson({
@@ -75,7 +47,6 @@ function sanitize(ex, i) {
       .slice(0, 8)
       .map((x) => ({ [a]: str(x[a], 5000), [b]: str(x[b], 5000) }));
   return {
-    id: `ex${i + 1}`,
     title: str(ex.title, 200) || `Exercício ${i + 1}`,
     theme: str(ex.theme, 200),
     concept: str(ex.concept, 200),
@@ -93,13 +64,12 @@ function sanitize(ex, i) {
 export default handler(async (body) => {
   const difficulty = requireDifficulty(body.difficulty);
   const sel = readTopic(body.topic);
-  const themes = await pickThemes(difficulty, body.avoidThemes, sel);
-  const half = Math.ceil(themes.length / 2);
-  const [a, b] = await Promise.all([
-    buildExercises(difficulty, themes.slice(0, half), sel),
-    buildExercises(difficulty, themes.slice(half), sel),
-  ]);
-  const exercises = [...a, ...b].map(sanitize);
-  if (exercises.length < 5) throw new HttpError(502, 'A IA gerou poucos exercícios. Tente de novo.');
+  const themes = (Array.isArray(body.themes) ? body.themes : [])
+    .filter((t) => t && typeof t.theme === 'string' && t.theme.trim())
+    .slice(0, MAX_PER_CALL)
+    .map((t) => ({ theme: t.theme.slice(0, 200), concept: String(t.concept || '').slice(0, 200) }));
+  if (!themes.length) throw new HttpError(400, 'Nenhum tema recebido.');
+  const exercises = (await buildExercises(difficulty, themes, sel)).map(sanitize);
+  if (!exercises.length) throw new HttpError(502, 'A IA não gerou os exercícios. Tente de novo.');
   return { difficulty, exercises };
 });

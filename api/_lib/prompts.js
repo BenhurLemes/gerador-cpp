@@ -1,5 +1,7 @@
 // Textos enviados à IA. Mantidos aqui para facilitar ajustes.
 
+import { topicPrompt } from '../../public/js/topics.js';
+
 export const LEVEL_GUIDE = {
   facil:
     'Fácil: entrada/saída, condicionais, laços, vetores simples, strings básicas, funções. Problemas curtos, uma ideia por exercício.',
@@ -34,3 +36,14 @@ export const TESTABLE_RULE = `Todo exercício é corrigido rodando o programa co
 Se o tema envolver algo que não dá para testar assim (janelas, rede real, arquivos no disco, tempo real, aleatoriedade),
 SIMULE: leia os dados pela entrada padrão e peça uma saída determinística em texto (ex.: imagem como grade ASCII ou PPM em texto,
 pacotes como linhas de texto, threads com resultado final que não dependa da ordem de execução, sorteios com semente fixa).`;
+
+/** Bloco de foco no tema escolhido pelo usuário (vazio no modo variado). */
+export function focusText(sel) {
+  if (!sel) return '';
+  return `
+FOCO OBRIGATÓRIO: todos os exercícios devem treinar o tema abaixo, cada um com um subtema ou ângulo diferente
+(do uso básico ao mais elaborado, adaptado ao nível pedido).
+${topicPrompt(sel)}
+${TESTABLE_RULE}
+`;
+}

@@ -8,6 +8,7 @@ import { normalizeOutput, outputsMatch } from '../api/_lib/judge0.js';
 import { parseGithubUrl } from '../api/_lib/github.js';
 import { toResult } from '../api/_lib/wandbox.js';
 import generateExercises from '../api/generate-exercises.js';
+import generateThemes from '../api/generate-themes.js';
 import runTests from '../api/run-tests.js';
 import reviewExercise from '../api/review-exercise.js';
 import studyGuide from '../api/study-guide.js';
@@ -61,15 +62,26 @@ test('parseGithubUrl', () => {
   assert.throws(() => parseGithubUrl('https://gitlab.com/a/b'));
 });
 
-test('generate-exercises: escolhe temas e gera 10 exercícios', async () => {
-  const prompts = [];
+test('generate-themes: devolve 10 temas e repassa os temas usados', async () => {
+  let prompt = '';
+  let body;
   globalThis.fetch = async (url, opts) => {
-    const body = JSON.parse(opts.body);
-    const prompt = body.contents[0].parts[0].text;
-    prompts.push(prompt);
-    if (prompt.startsWith('Escolha')) {
-      return geminiReply({ themes: Array.from({ length: 10 }, (_, i) => ({ theme: `T${i}`, concept: 'laços' })) });
-    }
+    body = JSON.parse(opts.body);
+    prompt = body.contents[0].parts[0].text;
+    return geminiReply({ themes: Array.from({ length: 12 }, (_, i) => ({ theme: `T${i}`, concept: 'laços' })) });
+  };
+  const res = await call(generateThemes, { difficulty: 'medio', avoidThemes: ['Fibonacci — coelhos'] });
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(res.body.themes.length, 10);
+  assert.match(prompt, /Fibonacci — coelhos/);
+  // gemini-2.5-flash: raciocínio desligado para responder rápido
+  assert.deepEqual(body.generationConfig.thinkingConfig, { thinkingBudget: 0 });
+});
+
+test('generate-exercises: gera só os temas recebidos (no máximo 3 por chamada)', async () => {
+  let prompt = '';
+  globalThis.fetch = async (url, opts) => {
+    prompt = JSON.parse(opts.body).contents[0].parts[0].text;
     const n = (prompt.match(/^\d+\. /gm) || []).length;
     return geminiReply({
       exercises: Array.from({ length: n }, (_, i) => ({
@@ -81,12 +93,24 @@ test('generate-exercises: escolhe temas e gera 10 exercícios', async () => {
       })),
     });
   };
-  const res = await call(generateExercises, { difficulty: 'medio', avoidThemes: ['Fibonacci — coelhos'] });
+  const themes = Array.from({ length: 5 }, (_, i) => ({ theme: `T${i}`, concept: 'c' }));
+  const res = await call(generateExercises, { difficulty: 'facil', themes });
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
-  assert.equal(res.body.exercises.length, 10);
-  assert.equal(res.body.exercises[9].id, 'ex10');
+  assert.equal(res.body.exercises.length, 3);
   assert.equal(res.body.exercises[0].evil, undefined);
-  assert.match(prompts[0], /Fibonacci — coelhos/);
+  assert.equal((await call(generateExercises, { difficulty: 'facil', themes: [] })).statusCode, 400);
+});
+
+test('Gemini: modelo sobrecarregado (503) passa para o próximo', async () => {
+  const urls = [];
+  globalThis.fetch = async (url) => {
+    urls.push(url);
+    if (urls.length === 1) return { ok: false, status: 503, json: async () => ({}) };
+    return geminiReply({ verdict: 'correto', summary: 's', feedback: 'f' });
+  };
+  const res = await call(reviewExercise, { code: 'x', exercise: {} });
+  assert.equal(res.body.verdict, 'correto');
+  assert.match(urls[1], /gemini-2\.0-flash/);
 });
 
 test('generate-exercises: dificuldade inválida → 400', async () => {
@@ -194,7 +218,7 @@ test('catálogo de temas: ids únicos e todos com subtemas', () => {
   assert.equal(findTopic('oop', 'nao-existe'), null);
 });
 
-test('generate-exercises: com tema, o prompt foca nele', async () => {
+test('geração em partes: com tema, os prompts de temas e de exercícios focam nele', async () => {
   const prompts = [];
   globalThis.fetch = async (url, opts) => {
     const prompt = JSON.parse(opts.body).contents[0].parts[0].text;
@@ -203,9 +227,13 @@ test('generate-exercises: com tema, o prompt foca nele', async () => {
     const n = (prompt.match(/^\d+\. /gm) || []).length;
     return geminiReply({ exercises: Array.from({ length: n }, (_, i) => ({ title: `E${i}` })) });
   };
-  const res = await call(generateExercises, { difficulty: 'facil', topic: { categoryId: 'grafica', topicId: 'rasterizacao' } });
-  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
-  assert.equal(prompts.length, 3);
+  const topic = { categoryId: 'grafica', topicId: 'rasterizacao' };
+  const t = await call(generateThemes, { difficulty: 'facil', topic });
+  assert.equal(t.statusCode, 200, JSON.stringify(t.body));
+  const e = await call(generateExercises, { difficulty: 'facil', themes: t.body.themes.slice(0, 3), topic });
+  assert.equal(e.statusCode, 200, JSON.stringify(e.body));
+  assert.equal(e.body.exercises.length, 3);
+  assert.equal(prompts.length, 2);
   for (const p of prompts) {
     assert.match(p, /FOCO OBRIGATÓRIO/);
     assert.match(p, /Rasterização/);
@@ -214,8 +242,9 @@ test('generate-exercises: com tema, o prompt foca nele', async () => {
 });
 
 test('generate-exercises: tema desconhecido → 400', async () => {
-  const res = await call(generateExercises, { difficulty: 'facil', topic: { categoryId: 'xyz' } });
+  const res = await call(generateExercises, { difficulty: 'facil', themes: [{ theme: 'T', concept: 'c' }], topic: { categoryId: 'xyz' } });
   assert.equal(res.statusCode, 400);
+  assert.equal((await call(generateThemes, { difficulty: 'facil', topic: { categoryId: 'xyz' } })).statusCode, 400);
 });
 
 test('study-guide: gera e normaliza a revisão do tema', async () => {

@@ -6,33 +6,60 @@ import { HttpError } from './http.js';
 
 const GEMINI_FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'];
 
+// Limite por chamada: a função da Vercel tem 60 s, então paramos antes e devolvemos um erro claro.
+const CALL_TIMEOUT_MS = 50_000;
+
+/** Desliga o "raciocínio" (thinking) nos modelos 2.5 Flash: fica bem mais rápido e cabe no tempo da Vercel. */
+function thinkingConfig(model) {
+  return /2\.5-flash/.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {};
+}
+
 async function gemini({ system, prompt, temperature }) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new HttpError(500, 'GEMINI_API_KEY não configurada no servidor.');
   const models = [process.env.GEMINI_MODEL, ...GEMINI_FALLBACK_MODELS].filter(
     (m, i, all) => m && all.indexOf(m) === i,
   );
+  const deadline = Date.now() + CALL_TIMEOUT_MS;
   let lastError;
   for (const model of models) {
+    const remaining = deadline - Date.now();
+    if (remaining < 3000) break;
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { temperature, responseMimeType: 'application/json' },
-      }),
-    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), remaining);
+    let res;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: system }] },
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { temperature, responseMimeType: 'application/json', ...thinkingConfig(model) },
+        }),
+        signal: controller.signal,
+      });
+    } catch (err) {
+      clearTimeout(timer);
+      if (err.name === 'AbortError') throw new HttpError(504, 'O Gemini demorou demais para responder. Tente de novo.');
+      throw new HttpError(502, 'Não consegui falar com o Gemini.');
+    }
+    const data = await res.json().catch(() => ({}));
+    clearTimeout(timer);
     if (res.status === 404) {
       lastError = new HttpError(502, `Modelo do Gemini não encontrado: ${model}`);
       continue; // tenta o próximo modelo da lista
     }
-    const data = await res.json().catch(() => ({}));
+    if (res.status === 503 || res.status === 500) {
+      // Modelo sobrecarregado (comum no plano gratuito): tenta o próximo da lista.
+      lastError = new HttpError(503, 'O Gemini está sobrecarregado agora. Tente de novo em instantes.');
+      continue;
+    }
     if (!res.ok) {
       const msg = data?.error?.message || res.statusText;
       if (res.status === 429) {
-        throw new HttpError(429, 'Limite gratuito do Gemini atingido. Espere um pouco e tente de novo.');
+        throw new HttpError(429, 'Limite gratuito do Gemini atingido. Espere um minuto e tente de novo.');
       }
       throw new HttpError(502, `Erro do Gemini (${res.status}): ${msg}`);
     }
@@ -40,7 +67,7 @@ async function gemini({ system, prompt, temperature }) {
     if (!text) throw new HttpError(502, 'O Gemini não retornou conteúdo (talvez bloqueado por filtro).');
     return text;
   }
-  throw lastError;
+  throw lastError || new HttpError(504, 'O Gemini demorou demais para responder. Tente de novo.');
 }
 
 async function groq({ system, prompt, temperature }) {
