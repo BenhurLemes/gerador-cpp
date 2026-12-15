@@ -35,8 +35,9 @@ async function post(path, body, retry = true) {
 
 export const api = {
   status: () => fetch('/api/status').then((r) => r.json()),
-  generateExercises: (difficulty, avoidThemes) => post('generate-exercises', { difficulty, avoidThemes }),
-  generateProject: (difficulty, avoidThemes) => post('generate-project', { difficulty, avoidThemes }),
+  generateExercises: (difficulty, avoidThemes, topic) => post('generate-exercises', { difficulty, avoidThemes, topic }),
+  generateProject: (difficulty, avoidThemes, topic) => post('generate-project', { difficulty, avoidThemes, topic }),
+  studyGuide: (topic, difficulty) => post('study-guide', { topic, difficulty }),
   runTests: (payload) => post('run-tests', payload),
   reviewExercise: (payload) => post('review-exercise', payload),
   reviewProject: (payload) => post('review-project', payload),

@@ -1,9 +1,11 @@
-// POST /api/generate-project  { difficulty, avoidThemes: string[] }
+// POST /api/generate-project  { difficulty, avoidThemes: string[], topic?: { categoryId, topicId? } }
 // Gera uma ideia de projeto em C++ para o portfólio, diferente das anteriores.
 
 import { askJson } from './_lib/ai.js';
 import { handler, requireDifficulty, DIFFICULTY_LABEL } from './_lib/http.js';
 import { DIAGRAM_RULES, SYSTEM_TEACHER, listAvoid } from './_lib/prompts.js';
+import { readTopic } from './_lib/topic.js';
+import { topicPrompt } from '../public/js/topics.js';
 
 const SCOPE = {
   facil: 'Fácil: um programa de terminal de 1 a 3 arquivos (até ~300 linhas), com structs/funções, menus, arquivos de texto simples.',
@@ -14,12 +16,13 @@ const SCOPE = {
 
 export default handler(async (body) => {
   const difficulty = requireDifficulty(body.difficulty);
+  const sel = readTopic(body.topic);
   const data = await askJson({
     system: SYSTEM_TEACHER,
     temperature: 1,
     prompt: `Proponha UMA ideia de projeto em C++17 para enriquecer o portfólio no GitHub de um estudante, nível ${DIFFICULTY_LABEL[difficulty]}.
 ${SCOPE[difficulty]}
-Ela deve ser original e diferente destas ideias já usadas:
+${sel ? `O projeto deve praticar principalmente este tema:\n${topicPrompt(sel)}\n` : ''}Ela deve ser original e diferente destas ideias já usadas:
 ${listAvoid(body.avoidThemes)}
 
 ${DIAGRAM_RULES}
