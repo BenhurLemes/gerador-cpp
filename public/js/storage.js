@@ -71,3 +71,56 @@ export const getPassword = () => localStorage.getItem(PASS_KEY) || '';
 export const setPassword = (p) => (p ? localStorage.setItem(PASS_KEY, p) : localStorage.removeItem(PASS_KEY));
 
 export const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+
+// ---------------------------------------------------------------- Tema escolhido e revisões
+
+const TOPIC_KEY = 'gcpp:topic';
+const GUIDES_KEY = 'gcpp:guides';
+const MAX_GUIDES = 60;
+
+/** Tema escolhido: { categoryId, topicId } ou null (variado). */
+export function getTopicChoice() {
+  try {
+    const t = JSON.parse(localStorage.getItem(TOPIC_KEY));
+    if (t && typeof t.categoryId === 'string') return { categoryId: t.categoryId, topicId: t.topicId || null };
+  } catch {}
+  return null;
+}
+export function setTopicChoice(choice) {
+  if (choice) localStorage.setItem(TOPIC_KEY, JSON.stringify(choice));
+  else localStorage.removeItem(TOPIC_KEY);
+}
+
+/** Data local no formato AAAA-MM-DD (o limite diário vira à meia-noite do usuário). */
+export function today(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** Revisões salvas, da mais nova para a mais antiga. */
+export function loadGuides() {
+  try {
+    const g = JSON.parse(localStorage.getItem(GUIDES_KEY));
+    if (Array.isArray(g)) return g;
+  } catch {}
+  return [];
+}
+
+export function saveGuide(guide) {
+  const list = [guide, ...loadGuides().filter((g) => g.id !== guide.id)].slice(0, MAX_GUIDES);
+  for (;;) {
+    try {
+      localStorage.setItem(GUIDES_KEY, JSON.stringify(list));
+      return list;
+    } catch (err) {
+      if (list.length <= 1) {
+        console.error('Não foi possível salvar a revisão:', err);
+        return list;
+      }
+      list.pop();
+    }
+  }
+}
+
+/** Revisão já feita hoje (só uma por dia), ou null. */
+export const todaysGuide = (guides = loadGuides()) => guides.find((g) => g.day === today()) || null;

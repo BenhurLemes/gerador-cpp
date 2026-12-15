@@ -3,6 +3,8 @@
 Landing page que gera **listas de 10 exercícios de lógica em C++** e **ideias de projetos** para o portfólio, nas dificuldades Fácil, Médio e Difícil.
 
 - **Exercícios**: temas variados que não repetem os do seu histórico, com tabelas e diagramas (Mermaid) quando ajudam.
+- **Temas**: 196 temas em 31 categorias (OOP, estruturas de dados, grafos, programação dinâmica, computação gráfica, concorrência, redes, compiladores, design patterns, C++ moderno…). Escolha um tema, uma categoria inteira ou deixe variado. A lista completa está em [`TEMAS.md`](TEMAS.md).
+- **Revisão diária**: se você não conhece o tema, pode pedir **uma revisão por dia**: a IA gera um guia de estudo curto (ideia central, exemplo em C++, receita, erros comuns, pontos-chave e um teste rápido). As revisões ficam salvas no navegador para reler quando quiser.
 - **Correção automática**: o código é compilado e executado contra casos de teste no [Wandbox](https://wandbox.org), um compilador online gratuito que não pede conta nem chave. Depois, a IA diz se está correto, sugere melhorias e, se estiver errado, mostra como deveria ser e por quê.
 - **Projetos**: envie o código colado ou o link de um repositório público do GitHub. A IA aponta requisitos que faltam, problemas de design (orientação a objetos) e melhorias.
 - **Histórico** salvo só no navegador (localStorage), sem conta. Dá para reabrir listas antigas e continuar.
@@ -57,6 +59,7 @@ npm test               # testes das funções (sem chamar as APIs de verdade)
 public/            site estático (HTML, CSS, JS sem build)
   js/app.js        telas: início, lista de exercícios, projeto, histórico
   js/storage.js    histórico e tema no localStorage
+  js/topics.js     catálogo de temas (usado pelo site e pelos prompts da IA)
   vendor/          marked e DOMPurify (Markdown seguro)
 api/               funções serverless da Vercel
   generate-exercises.js, generate-project.js

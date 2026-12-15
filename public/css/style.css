@@ -311,3 +311,35 @@ dialog .row { margin-top: 14px; }
   .examples { grid-template-columns: 1fr; }
   .props { grid-template-columns: 110px 1fr; }
 }
+
+/* ---------- Temas e revisões ---------- */
+.btn.small { padding: 4px 10px; font-size: 13px; }
+.btn.spent { opacity: 0.6; }
+.btn.pressed { background: var(--bg-hover); font-weight: 600; }
+.badge { font-size: 11px; font-weight: 500; color: var(--faint); }
+.badge.on { color: var(--green); }
+.sidebar-section .guides { max-height: 180px; overflow-y: auto; }
+.topic-picker { display: inline-flex; align-items: center; gap: 2px; }
+.topic-picker strong { font-weight: 600; }
+.cat-index { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 8px; font-size: 13px; }
+.cat-index a {
+  color: var(--muted); text-decoration: none; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border);
+}
+.cat-index a:hover { background: var(--bg-hover); color: var(--text); }
+.topic-cat { padding-top: 24px; }
+.topic-cat-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.topic-cat-head h2 { margin: 0; font-size: 22px; font-weight: 600; }
+.topic-cat > p.muted { margin: 4px 0 12px; font-size: 14px; }
+.topic-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.topic-card {
+  border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; background: var(--bg);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.topic-card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.topic-card h3 { margin: 0; font-size: 15px; }
+.topic-card p { margin: 0; color: var(--muted); font-size: 13px; }
+.topic-card .tags { margin: 2px 0; }
+.topic-card .tag { font-size: 11px; }
+.topic-card .row { margin-top: auto; padding-top: 4px; }
+input.text[type='search'] { width: 100%; }
+dd.row { margin: 0; }

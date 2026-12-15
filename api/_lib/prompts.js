@@ -28,3 +28,9 @@ export function listAvoid(themes) {
     .map((t) => t.slice(0, 120));
   return list.length ? list.map((t) => `- ${t}`).join('\n') : '(nenhum ainda)';
 }
+
+// Alguns temas (gráficos, rede, threads, arquivos) não são testáveis direto pela entrada/saída padrão.
+export const TESTABLE_RULE = `Todo exercício é corrigido rodando o programa com uma entrada (cin) e comparando a saída (cout) com a esperada.
+Se o tema envolver algo que não dá para testar assim (janelas, rede real, arquivos no disco, tempo real, aleatoriedade),
+SIMULE: leia os dados pela entrada padrão e peça uma saída determinística em texto (ex.: imagem como grade ASCII ou PPM em texto,
+pacotes como linhas de texto, threads com resultado final que não dependa da ordem de execução, sorteios com semente fixa).`;
