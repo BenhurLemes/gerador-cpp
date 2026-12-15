@@ -47,22 +47,28 @@ function loadMermaid() {
   return mermaidPromise;
 }
 
+/** Desenha um diagrama Mermaid e devolve o SVG (texto). Lança erro se a sintaxe for inválida. */
+export async function mermaidSvg(source, dark = document.documentElement.dataset.theme === 'dark') {
+  const mermaid = await loadMermaid();
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: dark ? 'dark' : 'neutral', fontFamily: 'inherit' });
+  const id = `mmd-${++diagramCount}`;
+  try {
+    // securityLevel 'strict' já faz o Mermaid sanitizar os rótulos (ele usa o DOMPurify internamente).
+    return (await mermaid.render(id, source)).svg;
+  } catch (err) {
+    document.getElementById(`d${id}`)?.remove();
+    throw err;
+  }
+}
+
 /** Bloco de diagrama: desenha com Mermaid; se falhar, mostra o código. */
 export function diagram(source) {
   const box = h('div.diagram', h('div.muted', 'Carregando diagrama…'));
-  (async () => {
-    try {
-      const mermaid = await loadMermaid();
-      const dark = document.documentElement.dataset.theme === 'dark';
-      mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: dark ? 'dark' : 'neutral', fontFamily: 'inherit' });
-      const { svg } = await mermaid.render(`mmd-${++diagramCount}`, source);
-      // securityLevel 'strict' já faz o Mermaid sanitizar os rótulos (ele usa o DOMPurify internamente).
+  mermaidSvg(source)
+    .then((svg) => {
       box.innerHTML = svg;
-    } catch {
-      document.getElementById(`dmmd-${diagramCount}`)?.remove();
-      box.replaceChildren(h('pre.plain', source));
-    }
-  })();
+    })
+    .catch(() => box.replaceChildren(h('pre.plain', source)));
   return box;
 }
 

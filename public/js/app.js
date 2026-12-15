@@ -3,6 +3,7 @@
 import { api, onPasswordNeeded } from './api.js';
 import * as store from './storage.js';
 import { h, md, diagram, toast, loading, callout, formatDate } from './render.js';
+import { printList } from './pdf.js';
 import { CATEGORIES, TOPIC_COUNT, findTopic, topicLabel } from './topics.js';
 
 const LEVELS = [
@@ -326,6 +327,9 @@ function pageHeader(item, icon, title, sub) {
         ? [h('dt', 'Progresso'), h('dd', progressBlock(item))]
         : [h('dt', 'Status'), h('dd', projectStatusTag(item))]),
     ),
+    item.type === 'exercises'
+      ? h('div.row', { style: 'margin:-8px 0 20px' }, h('button.btn', { onclick: () => downloadPdf(item) }, '📄 Baixar PDF'))
+      : null,
     h('div.controls', difficultyPicker(), topicPicker(), ...generateButtons()),
     h('p.muted', { style: 'font-size:13px;margin-top:-12px' }, 'Ao gerar de novo, o atual vai para o histórico.'),
     h('hr.divider'),
@@ -533,6 +537,60 @@ function renderExercises(item) {
     ),
     item.exercises.map((ex, i) => renderExercise(item, ex, i)),
   );
+}
+
+// ---------------------------------------------------------------- PDF e backup
+
+const PDF_OPTS_KEY = 'gcpp:pdf-options';
+
+function downloadPdf(item) {
+  const dlg = $('pdf-dialog');
+  const form = $('pdf-form');
+  let saved = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(PDF_OPTS_KEY)) || {};
+  } catch {}
+  for (const box of form.querySelectorAll('input[type=checkbox]')) box.checked = saved[box.name] ?? box.name === 'solutions';
+  dlg.onclose = async () => {
+    if (dlg.returnValue !== 'ok') return;
+    const opts = Object.fromEntries([...form.querySelectorAll('input[type=checkbox]')].map((b) => [b.name, b.checked]));
+    try {
+      localStorage.setItem(PDF_OPTS_KEY, JSON.stringify(opts));
+    } catch {}
+    try {
+      await printList(item, opts);
+    } catch (err) {
+      toast(`Não foi possível gerar o PDF: ${err.message}`, 7000);
+    }
+  };
+  dlg.showModal();
+}
+
+function exportBackup() {
+  const data = store.buildBackup(state, guides);
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = h('a', { href: URL.createObjectURL(blob), download: `gerador-cpp-historico-${store.today()}.json` });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+async function importBackup(file) {
+  try {
+    const added = store.mergeBackup(state, guides, JSON.parse(await file.text()));
+    save();
+    store.saveGuides(guides);
+    render();
+    toast(
+      added.items || added.guides
+        ? `Importado: ${added.items} lista(s)/projeto(s) e ${added.guides} revisão(ões). Estão no histórico.`
+        : 'Nada novo: tudo deste arquivo já estava aqui.',
+      6000,
+    );
+  } catch (err) {
+    toast(err instanceof SyntaxError ? 'Arquivo inválido (não é JSON).' : err.message, 7000);
+  }
 }
 
 // ---------------------------------------------------------------- Projeto
@@ -930,6 +988,14 @@ $('clear-history').addEventListener('click', () => {
   state.history = [];
   save();
   render();
+});
+
+$('export-backup').addEventListener('click', exportBackup);
+$('import-backup').addEventListener('click', () => $('import-file').click());
+$('import-file').addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (file) importBackup(file);
 });
 
 onPasswordNeeded(

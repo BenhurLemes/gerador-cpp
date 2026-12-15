@@ -124,3 +124,44 @@ export function saveGuide(guide) {
 
 /** Revisão já feita hoje (só uma por dia), ou null. */
 export const todaysGuide = (guides = loadGuides()) => guides.find((g) => g.day === today()) || null;
+
+export function saveGuides(list) {
+  try {
+    localStorage.setItem(GUIDES_KEY, JSON.stringify(list.slice(0, MAX_GUIDES)));
+  } catch (err) {
+    console.error('Não foi possível salvar as revisões:', err);
+  }
+}
+
+// ---------------------------------------------------------------- Backup (exportar / importar)
+
+const BACKUP_APP = 'gerador-cpp';
+
+/** Tudo o que fica salvo neste navegador, num objeto que vira um arquivo .json. */
+export function buildBackup(state, guides) {
+  return { app: BACKUP_APP, version: 1, exportedAt: new Date().toISOString(), state, guides };
+}
+
+const isItem = (x) => x && typeof x === 'object' && typeof x.id === 'string' && (x.type === 'exercises' || x.type === 'project');
+
+/**
+ * Junta um backup ao que já está salvo, sem apagar nada: listas, projetos e revisões
+ * que ainda não existem (pelo id) entram no histórico, do mais novo para o mais antigo.
+ * Devolve { items, guides } com quantos foram adicionados. Lança erro se o arquivo não for um backup.
+ */
+export function mergeBackup(state, guides, backup) {
+  if (!backup || backup.app !== BACKUP_APP || !backup.state || !Array.isArray(backup.state.history)) {
+    throw new Error('Este arquivo não é um backup do Gerador C++.');
+  }
+  const have = new Set([state.current, ...state.history].filter(Boolean).map((x) => x.id));
+  const incoming = [backup.state.current, ...backup.state.history].filter((x) => isItem(x) && !have.has(x.id) && have.add(x.id));
+  state.history = [...state.history, ...incoming].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+
+  const haveGuides = new Set(guides.map((g) => g.id));
+  const newGuides = (Array.isArray(backup.guides) ? backup.guides : []).filter(
+    (g) => g && typeof g.id === 'string' && !haveGuides.has(g.id) && haveGuides.add(g.id),
+  );
+  guides.push(...newGuides);
+  guides.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  return { items: incoming.length, guides: newGuides.length };
+}
