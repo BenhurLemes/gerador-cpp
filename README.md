@@ -8,6 +8,8 @@ Landing page que gera **listas de 10 exercícios de lógica em C++** e **ideias 
 - **Correção automática**: o código é compilado e executado contra casos de teste no [Wandbox](https://wandbox.org), um compilador online gratuito que não pede conta nem chave. Depois, a IA diz se está correto, sugere melhorias e, se estiver errado, mostra como deveria ser e por quê.
 - **Projetos**: envie o código colado ou o link de um repositório público do GitHub. A IA aponta requisitos que faltam, problemas de design (orientação a objetos) e melhorias.
 - **Histórico** salvo só no navegador (localStorage), sem conta. Dá para reabrir listas antigas e continuar.
+  - Cada endereço do site tem o seu próprio histórico: o domínio de produção e cada link de *preview* da Vercel (um por PR) guardam listas separadas. Use **⬇️ Exportar histórico** (rodapé do menu) para baixar um `.json` e **⬆️ Importar** em outro endereço ou navegador para juntar tudo, sem apagar nada.
+- **PDF da lista**: o botão **📄 Baixar PDF** monta uma versão para impressão (enunciados, nível, exemplos e, se quiser, suas resoluções, revisões da IA, dicas e casos de teste) e abre a impressão do navegador; escolha **Salvar como PDF**. Funciona offline, sem serviço externo.
 - Visual inspirado no Notion, com tema **☀️ Dia / 🌙 Noite**.
 
 Tudo roda em serviços gratuitos, sem cartão: **Vercel** (site + funções), **Google Gemini** (IA, plano gratuito do AI Studio) e **Wandbox** (compilação). A única chave é a do Gemini, e ela fica só no servidor (variáveis de ambiente da Vercel), nunca no código do navegador.
@@ -58,7 +60,8 @@ npm test               # testes das funções (sem chamar as APIs de verdade)
 ```
 public/            site estático (HTML, CSS, JS sem build)
   js/app.js        telas: início, lista de exercícios, projeto, histórico
-  js/storage.js    histórico e tema no localStorage
+  js/storage.js    histórico e tema no localStorage, backup (exportar/importar)
+  js/pdf.js        versão de impressão da lista (PDF)
   js/topics.js     catálogo de temas (usado pelo site e pelos prompts da IA)
   vendor/          marked e DOMPurify (Markdown seguro)
 api/               funções serverless da Vercel
