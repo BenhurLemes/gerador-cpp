@@ -1,8 +1,10 @@
-// Aplicação principal: landing, lista de exercícios, projeto e histórico.
+// Aplicação principal: landing, temas, revisões, lista de exercícios, projeto e histórico.
 
 import { api, onPasswordNeeded } from './api.js';
 import * as store from './storage.js';
 import { h, md, diagram, toast, loading, callout, formatDate } from './render.js';
+import { printList } from './pdf.js';
+import { CATEGORIES, TOPIC_COUNT, findTopic, topicLabel } from './topics.js';
 
 const LEVELS = [
   ['facil', 'Fácil'],
@@ -12,11 +14,29 @@ const LEVELS = [
 const LEVEL_LABEL = Object.fromEntries(LEVELS);
 
 const state = store.loadState();
-let view = state.current ? 'item' : 'home';
+let view = state.current ? 'item' : 'home'; // 'home' | 'item' | 'topics' | 'guide'
 let difficulty = localStorage.getItem('gcpp:difficulty') || 'facil';
 let generating = null; // 'exercises' | 'project' | null
 let serverStatus = null;
 const busy = new Map(); // id do exercício/projeto → texto de progresso
+let topicChoice = store.getTopicChoice(); // { categoryId, topicId } ou null = variado
+let guides = store.loadGuides();
+let guideId = null; // revisão aberta
+let generatingGuide = null; // nome do tema enquanto a revisão é gerada
+let topicFilter = '';
+
+/** Seleção atual do catálogo (descarta escolhas que não existem mais). */
+function currentSel() {
+  if (!topicChoice) return null;
+  const sel = findTopic(topicChoice.categoryId, topicChoice.topicId);
+  if (!sel) {
+    topicChoice = null;
+    store.setTopicChoice(null);
+  }
+  return sel;
+}
+const choiceOf = (sel) => (sel ? { categoryId: sel.category.id, topicId: sel.topic?.id || null } : null);
+const shortName = (sel) => (sel ? sel.topic?.name || sel.category.name : '');
 
 const $ = (id) => document.getElementById(id);
 const save = () => store.saveState(state);
@@ -61,6 +81,30 @@ function renderSidebar() {
       : [h('li.empty-note', 'Listas e projetos anteriores aparecem aqui.')]),
   );
   $('clear-history').hidden = !state.history.length;
+  $('topics-link').classList.toggle('active', view === 'topics');
+  const usedToday = store.todaysGuide(guides);
+  $('review-badge').textContent = usedToday ? 'usada hoje' : '1 disponível hoje';
+  $('review-badge').className = `badge ${usedToday ? '' : 'on'}`;
+  $('guides').replaceChildren(
+    ...(guides.length
+      ? guides.map((g) =>
+          h(
+            'li',
+            h(
+              'button.nav-item',
+              {
+                class: view === 'guide' && guideId === g.id ? 'active' : '',
+                title: g.title,
+                onclick: () => openGuide(g.id),
+              },
+              h('span', '📖'),
+              h('span.nav-title', g.topic?.label?.split(' › ').pop() || g.title),
+              h('span.nav-meta', new Date(g.createdAt).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })),
+            ),
+          ),
+        )
+      : [h('li.empty-note', 'Suas revisões de tema aparecem aqui.')]),
+  );
   if (serverStatus) {
     const ai = serverStatus.ai;
     $('status-line').textContent =
@@ -88,6 +132,39 @@ function difficultyPicker() {
   );
 }
 
+function topicPicker() {
+  const sel = currentSel();
+  return h(
+    'div.topic-picker',
+    h(
+      'button.btn',
+      { title: 'Escolher o tema dos exercícios', onclick: () => go('topics') },
+      '🎯 ',
+      h('span.muted', 'Tema: '),
+      h('strong', sel ? shortName(sel) : 'Variado'),
+    ),
+    sel ? h('button.icon-btn', { title: 'Voltar para temas variados', 'aria-label': 'Limpar tema', onclick: () => chooseTopic(null) }, '✕') : null,
+  );
+}
+
+function chooseTopic(sel, goHome = false) {
+  topicChoice = choiceOf(sel);
+  store.setTopicChoice(topicChoice);
+  if (goHome) {
+    toast(sel ? `Tema escolhido: ${topicLabel(sel)}` : 'Temas variados.');
+    view = state.current && view === 'item' ? 'item' : 'home';
+  }
+  render();
+  if (goHome) window.scrollTo(0, 0);
+}
+
+function go(v) {
+  view = v;
+  closeSidebar();
+  render();
+  window.scrollTo(0, 0);
+}
+
 function generateButtons(big = false) {
   const cls = big ? '.big' : '';
   return [
@@ -100,9 +177,9 @@ function generateButtons(big = false) {
 // Assim cada chamada ao servidor termina bem antes do limite de tempo da Vercel.
 const PER_CALL = 2;
 
-async function generateExerciseList(level, avoid) {
+async function generateExerciseList(level, avoid, topic) {
   setGenProgress('Escolhendo 10 temas novos…');
-  const { themes } = await api.generateThemes(level, avoid);
+  const { themes } = await api.generateThemes(level, avoid, topic);
   const chunks = [];
   for (let i = 0; i < themes.length; i += PER_CALL) chunks.push(themes.slice(i, i + PER_CALL));
   let done = 0;
@@ -112,7 +189,7 @@ async function generateExerciseList(level, avoid) {
       await new Promise((r) => setTimeout(r, i * 400)); // espaça as chamadas (limite por minuto do plano gratuito)
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          const { exercises } = await api.generateExercises(level, chunk);
+          const { exercises } = await api.generateExercises(level, chunk, topic);
           done += exercises.length;
           setGenProgress(`Escrevendo os exercícios (${Math.min(done, themes.length)} de ${themes.length})…`);
           return exercises;
@@ -148,17 +225,23 @@ async function generate(type) {
   render();
   try {
     const avoid = store.usedThemes(state, type);
-    const base = { id: store.newId(), difficulty, createdAt: new Date().toISOString() };
+    const sel = currentSel();
+    const base = {
+      id: store.newId(),
+      difficulty,
+      createdAt: new Date().toISOString(),
+      topic: sel ? { ...choiceOf(sel), label: topicLabel(sel) } : null,
+    };
     if (type === 'exercises') {
-      const exercises = await generateExerciseList(difficulty, avoid);
+      const exercises = await generateExerciseList(difficulty, avoid, choiceOf(sel));
       store.pushCurrent(state, {
         ...base,
         type,
-        title: `Lista ${LEVEL_LABEL[difficulty]} · ${formatDate(base.createdAt)}`,
+        title: `Lista ${LEVEL_LABEL[difficulty]}${sel ? ` · ${shortName(sel)}` : ''} · ${formatDate(base.createdAt)}`,
         exercises: exercises.map((ex, i) => ({ ...ex, id: `ex${i + 1}`, code: '', status: 'pendente' })),
       });
     } else {
-      const data = await api.generateProject(difficulty, avoid);
+      const data = await api.generateProject(difficulty, avoid, choiceOf(sel));
       store.pushCurrent(state, {
         ...base,
         type,
@@ -188,10 +271,13 @@ function renderHome() {
     h('h1.page-title', 'Gerador de exercícios C++'),
     h(
       'p.page-sub',
-      'Pratique lógica com listas de 10 exercícios e crie projetos para o seu GitHub. O código é compilado e testado automaticamente e depois revisado por IA.',
+      'Pratique com listas de 10 exercícios e crie projetos para o seu GitHub. Escolha um tema ou deixe variado. O código é compilado e testado automaticamente e depois revisado por IA.',
     ),
-    h('div.controls', difficultyPicker(), ...generateButtons(true)),
+    h('div.controls', difficultyPicker(), topicPicker()),
+    h('div.controls', { style: 'margin-top:-8px' }, ...generateButtons(true)),
   );
+  const sel = currentSel();
+  if (sel) page.append(reviewOffer(sel));
   if (state.current) {
     page.append(
       callout(
@@ -209,6 +295,8 @@ function renderHome() {
       card('⚙️', 'Correção automática', 'Seu código é compilado e executado contra casos de teste, de graça e sem chave (Wandbox).'),
       card('🤖', 'Revisão por IA', 'Diz se está certo, sugere melhorias e explica como fazer quando está errado.'),
       card('🏗️', 'Projetos', 'Ideias para o portfólio. Envie o código colado ou o link do repositório no GitHub.'),
+      card('🎯', 'Temas', `${TOPIC_COUNT} temas em ${CATEGORIES.length} categorias: OOP, estruturas de dados, grafos, computação gráfica, concorrência e muito mais.`),
+      card('📖', 'Revisão diária', 'Não conhece o tema? Uma vez por dia, a IA gera um guia de estudo curto para você revisar antes dos exercícios.'),
     ),
   );
   if (serverStatus && !serverStatus.ai.configured) {
@@ -226,6 +314,26 @@ function renderHome() {
 
 function card(emoji, title, text) {
   return h('div.card', h('div.emoji', emoji), h('h3', title), h('p', text));
+}
+
+/** Callout que oferece a revisão diária do tema selecionado. */
+function reviewOffer(sel) {
+  const saved = savedGuideFor(choiceOf(sel));
+  const used = store.todaysGuide(guides);
+  return callout(
+    '📖',
+    'blue',
+    h('strong', `Não conhece "${shortName(sel)}"? `),
+    used
+      ? 'A revisão de hoje já foi usada. A próxima libera amanhã. '
+      : 'Você tem 1 revisão por dia para estudar o tema antes dos exercícios. ',
+    h(
+      'div.row',
+      { style: 'margin-top:8px' },
+      reviewButton(choiceOf(sel)),
+      saved ? h('button.btn.small', { onclick: () => openGuide(saved.id) }, 'Abrir revisão salva') : null,
+    ),
+  );
 }
 
 function renderGenerating() {
@@ -249,13 +357,22 @@ function pageHeader(item, icon, title, sub) {
       'dl.props',
       h('dt', 'Dificuldade'),
       h('dd', h('span.tag', LEVEL_LABEL[item.difficulty])),
+      ...(item.topic
+        ? [
+            h('dt', 'Tema'),
+            h('dd.row', h('span.tag.blue', item.topic.label), reviewButton(item.topic, true)),
+          ]
+        : []),
       h('dt', 'Criado em'),
       h('dd', formatDate(item.createdAt)),
       ...(item.type === 'exercises'
         ? [h('dt', 'Progresso'), h('dd', progressBlock(item))]
         : [h('dt', 'Status'), h('dd', projectStatusTag(item))]),
     ),
-    h('div.controls', difficultyPicker(), ...generateButtons()),
+    item.type === 'exercises'
+      ? h('div.row', { style: 'margin:-8px 0 20px' }, h('button.btn', { onclick: () => downloadPdf(item) }, '📄 Baixar PDF'))
+      : null,
+    h('div.controls', difficultyPicker(), topicPicker(), ...generateButtons()),
     h('p.muted', { style: 'font-size:13px;margin-top:-12px' }, 'Ao gerar de novo, o atual vai para o histórico.'),
     h('hr.divider'),
   ];
@@ -464,6 +581,60 @@ function renderExercises(item) {
   );
 }
 
+// ---------------------------------------------------------------- PDF e backup
+
+const PDF_OPTS_KEY = 'gcpp:pdf-options';
+
+function downloadPdf(item) {
+  const dlg = $('pdf-dialog');
+  const form = $('pdf-form');
+  let saved = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(PDF_OPTS_KEY)) || {};
+  } catch {}
+  for (const box of form.querySelectorAll('input[type=checkbox]')) box.checked = saved[box.name] ?? box.name === 'solutions';
+  dlg.onclose = async () => {
+    if (dlg.returnValue !== 'ok') return;
+    const opts = Object.fromEntries([...form.querySelectorAll('input[type=checkbox]')].map((b) => [b.name, b.checked]));
+    try {
+      localStorage.setItem(PDF_OPTS_KEY, JSON.stringify(opts));
+    } catch {}
+    try {
+      await printList(item, opts);
+    } catch (err) {
+      toast(`Não foi possível gerar o PDF: ${err.message}`, 7000);
+    }
+  };
+  dlg.showModal();
+}
+
+function exportBackup() {
+  const data = store.buildBackup(state, guides);
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = h('a', { href: URL.createObjectURL(blob), download: `gerador-cpp-historico-${store.today()}.json` });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+async function importBackup(file) {
+  try {
+    const added = store.mergeBackup(state, guides, JSON.parse(await file.text()));
+    save();
+    store.saveGuides(guides);
+    render();
+    toast(
+      added.items || added.guides
+        ? `Importado: ${added.items} lista(s)/projeto(s) e ${added.guides} revisão(ões). Estão no histórico.`
+        : 'Nada novo: tudo deste arquivo já estava aqui.',
+      6000,
+    );
+  } catch (err) {
+    toast(err instanceof SyntaxError ? 'Arquivo inválido (não é JSON).' : err.message, 7000);
+  }
+}
+
 // ---------------------------------------------------------------- Projeto
 
 function projectStatusTag(item) {
@@ -582,10 +753,237 @@ async function reviewProject(item) {
   }
 }
 
+// ---------------------------------------------------------------- Temas
+
+const norm = (t) =>
+  String(t)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '');
+
+const sameChoice = (a, b) => !!a && !!b && a.categoryId === b.categoryId && (a.topicId || null) === (b.topicId || null);
+const savedGuideFor = (choice) => guides.find((g) => sameChoice(g.topic, choice)) || null;
+
+function reviewButton(choice, small = false) {
+  const used = !!store.todaysGuide(guides);
+  return h(
+    `button.btn${small ? '.small' : ''}`,
+    {
+      class: used ? 'spent' : '',
+      title: used ? 'A revisão de hoje já foi usada. Volta amanhã.' : 'Gerar um guia de estudo do tema (1 por dia)',
+      onclick: () => startReview(choice),
+    },
+    '📖 Revisar tema',
+  );
+}
+
+function topicCard(category, topic) {
+  const choice = { categoryId: category.id, topicId: topic.id };
+  const selected = sameChoice(topicChoice, choice);
+  const saved = savedGuideFor(choice);
+  return h(
+    'div.topic-card',
+    { class: selected ? 'selected' : '' },
+    h('h3', topic.name),
+    h('p', topic.description),
+    h('div.tags', topic.subtopics.map((s) => h('span.tag', s))),
+    h(
+      'div.row',
+      h(
+        `button.btn.small${selected ? '' : '.primary'}`,
+        { onclick: () => chooseTopic(findTopic(category.id, topic.id), true) },
+        selected ? '✓ Escolhido' : 'Escolher',
+      ),
+      reviewButton(choice, true),
+      saved ? h('button.link-btn', { onclick: () => openGuide(saved.id) }, 'ver revisão salva') : null,
+    ),
+  );
+}
+
+function topicSections(filter) {
+  const q = norm(filter.trim());
+  const sections = [];
+  for (const category of CATEGORIES) {
+    const catMatch = !q || norm(`${category.name} ${category.description}`).includes(q);
+    const topics = catMatch
+      ? category.topics
+      : category.topics.filter((t) => norm(`${t.name} ${t.description} ${t.subtopics.join(' ')}`).includes(q));
+    if (!topics.length) continue;
+    const selected = sameChoice(topicChoice, { categoryId: category.id, topicId: null });
+    sections.push(
+      h(
+        'section.topic-cat',
+        { id: `cat-${category.id}` },
+        h(
+          'div.topic-cat-head',
+          h('h2', `${category.emoji} ${category.name}`),
+          h(
+            'button.btn.small',
+            {
+              title: 'Os exercícios misturam os temas desta categoria',
+              onclick: () => chooseTopic(findTopic(category.id), true),
+            },
+            selected ? '✓ Categoria escolhida' : 'Usar a categoria inteira',
+          ),
+        ),
+        h('p.muted', category.description),
+        h('div.topic-grid', topics.map((t) => topicCard(category, t))),
+      ),
+    );
+  }
+  return sections.length ? sections : [h('p.muted', 'Nenhum tema encontrado. Tente outra palavra.')];
+}
+
+function renderTopics() {
+  const list = h('div');
+  const fill = () => list.replaceChildren(...topicSections(topicFilter));
+  const search = h('input.text', {
+    type: 'search',
+    placeholder: 'Buscar tema, subtema ou palavra-chave (ex.: ponteiro, Dijkstra, Bézier)…',
+    'aria-label': 'Buscar tema',
+  });
+  search.value = topicFilter;
+  search.addEventListener('input', () => {
+    topicFilter = search.value;
+    fill();
+  });
+  fill();
+  const sel = currentSel();
+  const used = store.todaysGuide(guides);
+  return h(
+    'div',
+    h('div.page-icon', '🎯'),
+    h('h1.page-title', 'Temas de exercícios'),
+    h(
+      'p.page-sub',
+      `${TOPIC_COUNT} temas em ${CATEGORIES.length} categorias. Escolha um tema para gerar a lista focada nele, ou use a categoria inteira para misturar os temas dela.`,
+    ),
+    used
+      ? callout(
+          '✅',
+          'green',
+          'A revisão de hoje já foi usada (',
+          h('a', { href: '#', onclick: (e) => (e.preventDefault(), openGuide(used.id)) }, used.topic?.label || used.title),
+          '). A próxima libera amanhã. As revisões salvas podem ser relidas quando quiser.',
+        )
+      : callout('📖', 'blue', h('strong', 'Revisão diária: '), 'você tem 1 revisão disponível hoje. Clique em "Revisar tema" para gerar um guia de estudo antes de fazer os exercícios.'),
+    h(
+      'div.controls',
+      difficultyPicker(),
+      h(
+        'button.btn',
+        { 'aria-pressed': String(!sel), class: !sel ? 'pressed' : '', onclick: () => chooseTopic(null, true) },
+        !sel ? '✓ 🎲 Variado' : '🎲 Variado (sem tema)',
+      ),
+    ),
+    search,
+    h('nav.cat-index', CATEGORIES.map((c) => h('a', { href: `#cat-${c.id}`, onclick: (e) => (e.preventDefault(), document.getElementById(`cat-${c.id}`)?.scrollIntoView({ behavior: 'smooth' })) }, `${c.emoji} ${c.name}`))),
+    list,
+  );
+}
+
+// ---------------------------------------------------------------- Revisão do tema
+
+function openGuide(id) {
+  guideId = id;
+  go('guide');
+}
+
+async function startReview(choice) {
+  const sel = choice && findTopic(choice.categoryId, choice.topicId);
+  if (!sel || generatingGuide) return;
+  const used = store.todaysGuide(guides);
+  if (used) {
+    const saved = savedGuideFor(choice);
+    toast(
+      saved
+        ? 'A revisão de hoje já foi usada. Abri a revisão que você já tinha deste tema.'
+        : 'A revisão de hoje já foi usada. Volte amanhã para revisar outro tema.',
+      6000,
+    );
+    if (saved) openGuide(saved.id);
+    return;
+  }
+  if (!confirm(`Usar a revisão de hoje em "${topicLabel(sel)}"?\nVocê tem 1 revisão por dia.`)) return;
+  generatingGuide = topicLabel(sel);
+  go('guide');
+  try {
+    const data = await api.studyGuide(choiceOf(sel), difficulty);
+    const createdAt = new Date().toISOString();
+    const guide = { id: store.newId(), createdAt, day: store.today(), difficulty, topic: data.topic, ...data.guide };
+    guides = store.saveGuide(guide);
+    guideId = guide.id;
+  } catch (err) {
+    toast(`Não foi possível gerar a revisão (ela não foi descontada): ${err.message}`, 8000);
+    view = 'topics';
+  } finally {
+    generatingGuide = null;
+    render();
+  }
+}
+
+function renderGuide() {
+  if (generatingGuide) {
+    return h(
+      'div',
+      h('div.page-icon', '📖'),
+      h('h1.page-title', `Preparando a revisão de ${generatingGuide}…`),
+      loading('A IA está escrevendo um guia de estudo curto, com exemplos e perguntas de fixação.'),
+      ...Array.from({ length: 6 }, (_, i) => h('div.skeleton', { style: `width:${90 - i * 9}%` })),
+    );
+  }
+  const g = guides.find((x) => x.id === guideId);
+  if (!g) {
+    view = 'topics';
+    return renderTopics();
+  }
+  const sel = g.topic && findTopic(g.topic.categoryId, g.topic.topicId);
+  const useTopic = (type) => {
+    if (sel) chooseTopic(sel);
+    generate(type);
+  };
+  return h(
+    'div',
+    h('div.page-icon', '📖'),
+    h('h1.page-title', g.title),
+    g.summary ? h('p.page-sub', g.summary) : null,
+    h(
+      'dl.props',
+      h('dt', 'Tema'),
+      h('dd', h('span.tag.blue', g.topic?.label || '')),
+      h('dt', 'Nível'),
+      h('dd', h('span.tag', LEVEL_LABEL[g.difficulty] || '')),
+      h('dt', 'Revisado em'),
+      h('dd', formatDate(g.createdAt)),
+    ),
+    sel
+      ? h(
+          'div.controls',
+          difficultyPicker(),
+          h('button.btn.primary', { disabled: !!generating, onclick: () => useTopic('exercises') }, '📝 Gerar exercícios deste tema'),
+          h('button.btn', { disabled: !!generating, onclick: () => useTopic('project') }, '🏗️ Gerar projeto deste tema'),
+        )
+      : null,
+    h('hr.divider'),
+    g.keyPoints?.length
+      ? callout('🧠', 'yellow', h('strong', 'Pontos-chave'), h('ul', g.keyPoints.map((k) => h('li', md(k)))))
+      : null,
+    md(g.body),
+    g.diagram ? diagram(g.diagram) : null,
+    g.quiz?.length
+      ? [
+          h('h3.block-title', '✍️ Teste rápido'),
+          h('p.muted', { style: 'font-size:14px' }, 'Tente responder antes de abrir.'),
+          g.quiz.map((q, i) => h('details.toggle', h('summary', `${i + 1}. ${q.question}`), h('div', md(q.answer)))),
+        ]
+      : null,
+    g.nextSteps?.length ? [h('h3.block-title', '➡️ Próximos passos'), h('div.md', bulletList(g.nextSteps))] : null,
+  );
+}
+
 // ---------------------------------------------------------------- Render geral
 
 function render() {
-  renderSidebar();
   let content;
   let crumb = 'Início';
   if (generating) {
@@ -595,11 +993,18 @@ function render() {
     const item = state.current;
     content = item.type === 'exercises' ? renderExercises(item) : renderProject(item);
     crumb = item.title;
+  } else if (view === 'topics') {
+    content = renderTopics();
+    crumb = 'Temas';
+  } else if (view === 'guide') {
+    content = renderGuide();
+    crumb = generatingGuide ? 'Gerando revisão…' : `Revisão · ${guides.find((g) => g.id === guideId)?.topic?.label || ''}`;
   } else {
     content = renderHome();
   }
   $('breadcrumb').textContent = crumb;
   $('page').replaceChildren(content);
+  renderSidebar();
 }
 
 function closeSidebar() {
@@ -613,6 +1018,7 @@ $('home-link').addEventListener('click', () => {
   closeSidebar();
   render();
 });
+$('topics-link').addEventListener('click', () => go('topics'));
 $('open-sidebar').addEventListener('click', () => $('sidebar').classList.add('open'));
 $('close-sidebar').addEventListener('click', closeSidebar);
 $('theme-toggle').addEventListener('click', () => {
@@ -624,6 +1030,14 @@ $('clear-history').addEventListener('click', () => {
   state.history = [];
   save();
   render();
+});
+
+$('export-backup').addEventListener('click', exportBackup);
+$('import-backup').addEventListener('click', () => $('import-file').click());
+$('import-file').addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (file) importBackup(file);
 });
 
 onPasswordNeeded(

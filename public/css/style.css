@@ -311,3 +311,71 @@ dialog .row { margin-top: 14px; }
   .examples { grid-template-columns: 1fr; }
   .props { grid-template-columns: 110px 1fr; }
 }
+
+/* ---------- Temas e revisões ---------- */
+.btn.small { padding: 4px 10px; font-size: 13px; }
+.btn.spent { opacity: 0.6; }
+.btn.pressed { background: var(--bg-hover); font-weight: 600; }
+.badge { font-size: 11px; font-weight: 500; color: var(--faint); }
+.badge.on { color: var(--green); }
+.sidebar-section .guides { max-height: 180px; overflow-y: auto; }
+.topic-picker { display: inline-flex; align-items: center; gap: 2px; }
+.topic-picker strong { font-weight: 600; }
+.cat-index { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 8px; font-size: 13px; }
+.cat-index a {
+  color: var(--muted); text-decoration: none; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border);
+}
+.cat-index a:hover { background: var(--bg-hover); color: var(--text); }
+.topic-cat { padding-top: 24px; }
+.topic-cat-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.topic-cat-head h2 { margin: 0; font-size: 22px; font-weight: 600; }
+.topic-cat > p.muted { margin: 4px 0 12px; font-size: 14px; }
+.topic-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.topic-card {
+  border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; background: var(--bg);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.topic-card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.topic-card h3 { margin: 0; font-size: 15px; }
+.topic-card p { margin: 0; color: var(--muted); font-size: 13px; }
+.topic-card .tags { margin: 2px 0; }
+.topic-card .tag { font-size: 11px; }
+.topic-card .row { margin-top: auto; padding-top: 4px; }
+input.text[type='search'] { width: 100%; }
+dd.row { margin: 0; }
+
+/* ---------- Backup e PDF ---------- */
+.backup-row { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
+dialog label.check { display: flex; gap: 8px; align-items: center; padding: 4px 0; font-size: 14px; cursor: pointer; }
+dialog label.check input { width: auto; margin: 0; }
+
+/* Versão de impressão da lista (vira PDF pelo "Salvar como PDF" do navegador). */
+#print-root { display: none; }
+@media print {
+  @page { margin: 16mm 14mm; }
+  html.printing body > *:not(#print-root) { display: none !important; }
+  html.printing #print-root { display: block; }
+  html.printing, html.printing body { background: #fff !important; color: #000 !important; height: auto; overflow: visible; }
+}
+.p-doc { font-family: var(--font); color: #222; font-size: 11pt; line-height: 1.5; }
+.p-doc h1 { font-size: 20pt; margin: 0 0 4px; }
+.p-doc h2 { font-size: 14pt; margin: 0 0 4px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.p-doc h3 { font-size: 10.5pt; margin: 12px 0 4px; text-transform: uppercase; letter-spacing: 0.03em; color: #555; }
+.p-doc pre, .p-doc code { font-family: var(--mono); font-size: 9.5pt; }
+.p-doc pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f5f5f3; border: 1px solid #ddd; border-radius: 4px; padding: 6px 8px; margin: 0; }
+.p-doc .md pre { margin: 6px 0; }
+.p-doc table { border-collapse: collapse; } .p-doc td, .p-doc th { border: 1px solid #ccc; padding: 3px 6px; }
+.p-head { border-bottom: 2px solid #222; padding-bottom: 8px; margin-bottom: 8px; }
+.p-muted { color: #666; font-size: 10pt; margin: 4px 0; }
+.p-tags { color: #666; font-size: 10pt; margin: 0 0 6px; }
+.p-exercise { border-top: 1px solid #ccc; padding-top: 12px; margin-top: 16px; }
+.p-exercise > h2, .p-exercise h3, .p-label { break-after: avoid; page-break-after: avoid; }
+.p-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 6px; break-inside: avoid; }
+.p-label { font-size: 9pt; color: #666; margin-bottom: 2px; }
+.p-code { break-inside: auto; }
+.p-diagram { margin: 8px 0; text-align: center; break-inside: avoid; }
+.p-diagram svg { max-width: 100%; height: auto; }
+.p-status { font-size: 9pt; font-weight: 500; padding: 1px 6px; border-radius: 3px; border: 1px solid #999; }
+.p-status.correto { color: #2e6b4c; border-color: #2e6b4c; }
+.p-status.parcial { color: #8a6116; border-color: #8a6116; }
+.p-status.incorreto { color: #a8322e; border-color: #a8322e; }

@@ -27,8 +27,17 @@
         </div>
 
         <nav class="sidebar-section">
+          <button class="nav-item" id="topics-link"><span>🎯</span><span class="nav-title">Temas</span></button>
+        </nav>
+
+        <nav class="sidebar-section">
           <div class="sidebar-label">Atual</div>
           <div id="current-entry"></div>
+        </nav>
+
+        <nav class="sidebar-section">
+          <div class="sidebar-label">Revisões <span id="review-badge" class="badge"></span></div>
+          <ul class="history guides" id="guides"></ul>
         </nav>
 
         <nav class="sidebar-section grow">
@@ -44,6 +53,11 @@
             <span class="theme-opt" data-opt="light">☀️ Dia</span>
             <span class="theme-opt" data-opt="dark">🌙 Noite</span>
           </button>
+          <div class="backup-row">
+            <button class="link-btn" id="export-backup" title="Baixa um arquivo .json com todo o histórico e as revisões">⬇️ Exportar histórico</button>
+            <button class="link-btn" id="import-backup" title="Junta um arquivo exportado ao histórico deste navegador">⬆️ Importar</button>
+            <input type="file" id="import-file" accept="application/json,.json" hidden />
+          </div>
           <div class="status-line" id="status-line"></div>
         </div>
       </aside>
@@ -65,6 +79,21 @@
         <div class="row end">
           <button class="btn" value="cancel" formnovalidate>Cancelar</button>
           <button class="btn primary" value="ok">Entrar</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="pdf-dialog">
+      <form method="dialog" id="pdf-form">
+        <h3>Baixar lista em PDF</h3>
+        <p class="muted">Enunciados, nível e exemplos sempre vão no PDF. Na janela que abrir, escolha <strong>Salvar como PDF</strong> como destino.</p>
+        <label class="check"><input type="checkbox" name="solutions" /> Minhas resoluções e status</label>
+        <label class="check"><input type="checkbox" name="reviews" /> Revisões da IA</label>
+        <label class="check"><input type="checkbox" name="hints" /> Dicas</label>
+        <label class="check"><input type="checkbox" name="tests" /> Casos de teste</label>
+        <div class="row end">
+          <button class="btn" value="cancel" formnovalidate>Cancelar</button>
+          <button class="btn primary" value="ok">📄 Gerar PDF</button>
         </div>
       </form>
     </dialog>

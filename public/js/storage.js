@@ -71,3 +71,97 @@ export const getPassword = () => localStorage.getItem(PASS_KEY) || '';
 export const setPassword = (p) => (p ? localStorage.setItem(PASS_KEY, p) : localStorage.removeItem(PASS_KEY));
 
 export const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+
+// ---------------------------------------------------------------- Tema escolhido e revisões
+
+const TOPIC_KEY = 'gcpp:topic';
+const GUIDES_KEY = 'gcpp:guides';
+const MAX_GUIDES = 60;
+
+/** Tema escolhido: { categoryId, topicId } ou null (variado). */
+export function getTopicChoice() {
+  try {
+    const t = JSON.parse(localStorage.getItem(TOPIC_KEY));
+    if (t && typeof t.categoryId === 'string') return { categoryId: t.categoryId, topicId: t.topicId || null };
+  } catch {}
+  return null;
+}
+export function setTopicChoice(choice) {
+  if (choice) localStorage.setItem(TOPIC_KEY, JSON.stringify(choice));
+  else localStorage.removeItem(TOPIC_KEY);
+}
+
+/** Data local no formato AAAA-MM-DD (o limite diário vira à meia-noite do usuário). */
+export function today(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** Revisões salvas, da mais nova para a mais antiga. */
+export function loadGuides() {
+  try {
+    const g = JSON.parse(localStorage.getItem(GUIDES_KEY));
+    if (Array.isArray(g)) return g;
+  } catch {}
+  return [];
+}
+
+export function saveGuide(guide) {
+  const list = [guide, ...loadGuides().filter((g) => g.id !== guide.id)].slice(0, MAX_GUIDES);
+  for (;;) {
+    try {
+      localStorage.setItem(GUIDES_KEY, JSON.stringify(list));
+      return list;
+    } catch (err) {
+      if (list.length <= 1) {
+        console.error('Não foi possível salvar a revisão:', err);
+        return list;
+      }
+      list.pop();
+    }
+  }
+}
+
+/** Revisão já feita hoje (só uma por dia), ou null. */
+export const todaysGuide = (guides = loadGuides()) => guides.find((g) => g.day === today()) || null;
+
+export function saveGuides(list) {
+  try {
+    localStorage.setItem(GUIDES_KEY, JSON.stringify(list.slice(0, MAX_GUIDES)));
+  } catch (err) {
+    console.error('Não foi possível salvar as revisões:', err);
+  }
+}
+
+// ---------------------------------------------------------------- Backup (exportar / importar)
+
+const BACKUP_APP = 'gerador-cpp';
+
+/** Tudo o que fica salvo neste navegador, num objeto que vira um arquivo .json. */
+export function buildBackup(state, guides) {
+  return { app: BACKUP_APP, version: 1, exportedAt: new Date().toISOString(), state, guides };
+}
+
+const isItem = (x) => x && typeof x === 'object' && typeof x.id === 'string' && (x.type === 'exercises' || x.type === 'project');
+
+/**
+ * Junta um backup ao que já está salvo, sem apagar nada: listas, projetos e revisões
+ * que ainda não existem (pelo id) entram no histórico, do mais novo para o mais antigo.
+ * Devolve { items, guides } com quantos foram adicionados. Lança erro se o arquivo não for um backup.
+ */
+export function mergeBackup(state, guides, backup) {
+  if (!backup || backup.app !== BACKUP_APP || !backup.state || !Array.isArray(backup.state.history)) {
+    throw new Error('Este arquivo não é um backup do Gerador C++.');
+  }
+  const have = new Set([state.current, ...state.history].filter(Boolean).map((x) => x.id));
+  const incoming = [backup.state.current, ...backup.state.history].filter((x) => isItem(x) && !have.has(x.id) && have.add(x.id));
+  state.history = [...state.history, ...incoming].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+
+  const haveGuides = new Set(guides.map((g) => g.id));
+  const newGuides = (Array.isArray(backup.guides) ? backup.guides : []).filter(
+    (g) => g && typeof g.id === 'string' && !haveGuides.has(g.id) && haveGuides.add(g.id),
+  );
+  guides.push(...newGuides);
+  guides.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  return { items: incoming.length, guides: newGuides.length };
+}

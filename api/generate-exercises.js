@@ -1,15 +1,16 @@
-// POST /api/generate-exercises  { difficulty, themes: [{theme, concept}] }  (até 3 temas por chamada)
+// POST /api/generate-exercises  { difficulty, themes: [{theme, concept}], topic?: { categoryId, topicId? } }  (até 3 temas por chamada)
 // Passo 2 da geração: escreve os exercícios (enunciado, testes e solução de referência)
 // para os temas recebidos. O navegador chama várias vezes em paralelo, com poucos temas
 // por vez, para cada chamada terminar bem antes do limite de 60 s da Vercel.
 
 import { askJson } from './_lib/ai.js';
 import { handler, requireDifficulty, DIFFICULTY_LABEL, HttpError } from './_lib/http.js';
-import { LEVEL_GUIDE, DIAGRAM_RULES, SYSTEM_TEACHER, listAvoid } from './_lib/prompts.js';
+import { LEVEL_GUIDE, DIAGRAM_RULES, SYSTEM_TEACHER, focusText } from './_lib/prompts.js';
+import { readTopic } from './_lib/topic.js';
 
 const MAX_PER_CALL = 3;
 
-async function buildExercises(difficulty, themes) {
+async function buildExercises(difficulty, themes, sel) {
   const data = await askJson({
     system: SYSTEM_TEACHER,
     temperature: 0.7,
@@ -17,6 +18,7 @@ async function buildExercises(difficulty, themes) {
 ${themes.map((t, i) => `${i + 1}. ${t.theme} (conceito: ${t.concept})`).join('\n')}
 
 ${LEVEL_GUIDE[difficulty]}
+${focusText(sel)}
 ${DIAGRAM_RULES}
 
 Para cada exercício, produza:
@@ -61,12 +63,13 @@ function sanitize(ex, i) {
 
 export default handler(async (body) => {
   const difficulty = requireDifficulty(body.difficulty);
+  const sel = readTopic(body.topic);
   const themes = (Array.isArray(body.themes) ? body.themes : [])
     .filter((t) => t && typeof t.theme === 'string' && t.theme.trim())
     .slice(0, MAX_PER_CALL)
     .map((t) => ({ theme: t.theme.slice(0, 200), concept: String(t.concept || '').slice(0, 200) }));
   if (!themes.length) throw new HttpError(400, 'Nenhum tema recebido.');
-  const exercises = (await buildExercises(difficulty, themes)).map(sanitize);
+  const exercises = (await buildExercises(difficulty, themes, sel)).map(sanitize);
   if (!exercises.length) throw new HttpError(502, 'A IA não gerou os exercícios. Tente de novo.');
   return { difficulty, exercises };
 });
