@@ -223,6 +223,7 @@ export const CATEGORIES = [
     ['roteamento', 'Roteamento', 'Escolher caminhos em uma rede.', 'tabela de roteamento; maior prefixo; vetor de distâncias; estado de enlace'],
     ['confiabilidade', 'Detecção de erros e confiabilidade', 'Garantir que os dados chegaram certos.', 'checksum; CRC; bit de paridade; código de Hamming; janela deslizante (simulada)'],
     ['sockets', 'Sockets (conceitos)', 'Como programas trocam dados por TCP e UDP.', 'cliente-servidor; TCP vs UDP; portas; servidor de eco (simulado)'],
+    ['falhas-parciais', 'Falhas parciais, retentativas e idempotência', 'Sistemas distribuídos em que uma parte responde e outra falha, simulados com eventos na entrada.', 'timeout e retentativa com backoff exponencial; chave de idempotência; deduplicação de mensagens; entrega pelo menos uma vez vs exatamente uma vez; circuit breaker; consistência eventual'],
   ]),
   cat('compiladores', '⚙️', 'Compiladores e interpretadores', 'Transformar texto em algo que o computador executa.', [
     ['lexico', 'Análise léxica', 'Quebrar código-fonte em tokens.', 'tokenizador; números, identificadores e operadores; comentários; erros léxicos'],
@@ -235,7 +236,7 @@ export const CATEGORIES = [
     ['crud', 'CRUD e cadastros', 'Criar, ler, atualizar e remover registros.', 'cadastro de alunos/produtos; busca por chave; validação; persistência em arquivo'],
     ['consultas', 'Consultas em memória', 'Filtrar, agrupar e juntar dados como em SQL.', 'filtros; group by; join entre tabelas; ordenação por várias colunas; top-k'],
     ['indices', 'Índices', 'Acelerar buscas em grandes volumes.', 'índice com map; índice invertido; B-tree (ideia); busca por intervalo'],
-    ['transacoes', 'Transações e consistência', 'Manter os dados corretos mesmo com falhas.', 'log de operações; desfazer (rollback); controle de estoque; saldo bancário'],
+    ['transacoes', 'Transações, atomicidade e consistência', 'Manter os dados corretos mesmo com falhas e acessos simultâneos.', 'propriedades ACID; atomicidade (tudo ou nada); log de operações e desfazer (rollback); inconsistência de dados e como detectá-la; atualização perdida e leitura suja (simuladas); controle de estoque; saldo bancário'],
   ]),
   cat('jogos', '🎮', 'Jogos e simulações', 'Regras, estados e física, do tabuleiro ao game loop.', [
     ['tabuleiro', 'Jogos de tabuleiro', 'Representar tabuleiros e validar jogadas.', 'jogo da velha; damas; movimentos do xadrez; Batalha Naval; Lig 4'],
@@ -258,6 +259,7 @@ export const CATEGORIES = [
     ['assimetrica', 'Criptografia moderna (simplificada)', 'As ideias por trás do RSA e da troca de chaves.', 'RSA com números pequenos; Diffie-Hellman; XOR e one-time pad'],
     ['validadores', 'Dígitos verificadores', 'Validar documentos e códigos.', 'CPF e CNPJ; algoritmo de Luhn (cartões); ISBN; código de barras EAN'],
     ['seguro', 'Programação segura', 'Evitar falhas que viram vulnerabilidades.', 'buffer overflow; sanitização de entrada; overflow de inteiros; princípio do menor privilégio'],
+    ['fronteiras', 'Fronteiras de confiança', 'Decidir onde um dado deixa de ser confiável e validar exatamente ali.', 'mapear fronteiras de confiança (modelagem de ameaças simples); validar na entrada e confiar dentro; autenticação vs autorização; controle de acesso por papéis (RBAC); injeção de SQL e de comandos (simulada); lista de permissão vs lista de bloqueio'],
   ]),
   cat('qualidade', '🧪', 'Testes, qualidade e boas práticas', 'Escrever código correto, legível e fácil de manter.', [
     ['testes', 'Testes unitários', 'Verificar automaticamente se o código funciona.', 'asserts; casos de borda; mini-framework de testes; GoogleTest/Catch2 (ideia)'],
@@ -266,6 +268,14 @@ export const CATEGORIES = [
     ['complexidade', 'Análise de complexidade (Big-O)', 'Estimar quanto tempo e memória o algoritmo gasta.', 'notação O; melhor/pior caso; complexidade amortizada; limites de entrada'],
     ['build', 'Compilação e organização do projeto', 'Do código-fonte ao executável.', 'headers e .cpp; include guards; linker; CMake; namespaces'],
     ['depuracao', 'Depuração', 'Encontrar e corrigir bugs de forma sistemática.', 'prints estratégicos; gdb; sanitizers; reproduzir o bug; busca binária no bug'],
+  ]),
+  cat('engenharia', '🏗️', 'Engenharia de software', 'Do requisito ao sistema em produção: design, processo, escala e operação, praticados em programas C++ testáveis.', [
+    ['requisitos', 'Requisitos funcionais e de qualidade', 'Transformar requisitos escritos em regras que o programa verifica.', 'requisito funcional virando regra de negócio; critérios de aceitação (dado/quando/então); requisitos de qualidade medidos (tempo de resposta, limites, disponibilidade); rastrear requisito até o teste; achar requisitos conflitantes ou ambíguos'],
+    ['ageis', 'Metodologias ágeis (simuladas)', 'Simular o dia a dia de um time ágil a partir de dados de entrada.', 'backlog priorizado; planejamento de sprint pela capacidade do time; story points e velocidade; gráfico de burndown em texto; quadro Kanban com limite de WIP; lead time e cycle time'],
+    ['acoplamento', 'Acoplamento e coesão', 'Separar responsabilidades para que uma mudança não quebre o resto do sistema.', 'acoplamento forte vs fraco; coesão de módulos; depender de interfaces, não de implementações; lei de Deméter; grafo de dependências entre módulos (achar ciclos); eventos para desacoplar'],
+    ['legado', 'Código legado sem abstração e sem testes', 'Deixar testável um código monolítico sem mudar o que ele faz.', 'testes de caracterização (golden master); extrair funções de um main gigante; costuras (seams) e injeção de dependência; trocar relógio, aleatoriedade e E/S por versões falsas; refatorar em passos pequenos'],
+    ['escalabilidade', 'Escalabilidade e capacidade', 'Fazer o sistema aguentar mais carga dividindo e equilibrando o trabalho.', 'balanceamento de carga (round-robin, menos conexões); particionamento e sharding; hashing consistente; cache com expiração (TTL); limitação de taxa (token bucket); filas e back-pressure'],
+    ['observabilidade', 'Observabilidade: logs, métricas e tracing', 'Entender o que o sistema faz em produção pelos sinais que ele emite.', 'logs estruturados e níveis de log; contadores, histogramas e percentis (p50, p95, p99); tracing com spans e ID de correlação; alertas por limite e por taxa de erro; SLI, SLO e orçamento de erro'],
   ]),
   cat('desempenho', '🚀', 'Desempenho e otimização', 'Fazer o programa rodar mais rápido e gastar menos memória.', [
     ['cache', 'Cache e localidade de memória', 'Por que a ordem de acesso aos dados importa.', 'linha de cache; percorrer matriz por linha vs coluna; estrutura de arrays vs array de estruturas'],

@@ -1,6 +1,6 @@
 # Temas de programação para exercícios em C++
 
-196 temas em 31 categorias. É a mesma lista que o app mostra na tela **Temas** (ela fica em `public/js/topics.js`).
+204 temas em 32 categorias. É a mesma lista que o app mostra na tela **Temas** (ela fica em `public/js/topics.js`).
 
 1. [🧱 Fundamentos da linguagem](#fundamentos)
 2. [🔤 Strings e processamento de texto](#strings)
@@ -32,7 +32,8 @@
 28. [🤖 Inteligência artificial e dados](#ia)
 29. [🔐 Segurança e criptografia](#seguranca)
 30. [🧪 Testes, qualidade e boas práticas](#qualidade)
-31. [🚀 Desempenho e otimização](#desempenho)
+31. [🏗️ Engenharia de software](#engenharia)
+32. [🚀 Desempenho e otimização](#desempenho)
 
 <a id="fundamentos"></a>
 ## 🧱 Fundamentos da linguagem
@@ -385,6 +386,7 @@ Comunicação entre computadores, simulada com entrada e saída.
 | **Roteamento** | Escolher caminhos em uma rede. | tabela de roteamento · maior prefixo · vetor de distâncias · estado de enlace |
 | **Detecção de erros e confiabilidade** | Garantir que os dados chegaram certos. | checksum · CRC · bit de paridade · código de Hamming · janela deslizante (simulada) |
 | **Sockets (conceitos)** | Como programas trocam dados por TCP e UDP. | cliente-servidor · TCP vs UDP · portas · servidor de eco (simulado) |
+| **Falhas parciais, retentativas e idempotência** | Sistemas distribuídos em que uma parte responde e outra falha, simulados com eventos na entrada. | timeout e retentativa com backoff exponencial · chave de idempotência · deduplicação de mensagens · entrega pelo menos uma vez vs exatamente uma vez · circuit breaker · consistência eventual |
 
 <a id="compiladores"></a>
 ## ⚙️ Compiladores e interpretadores
@@ -409,7 +411,7 @@ Armazenar, indexar e consultar registros.
 | **CRUD e cadastros** | Criar, ler, atualizar e remover registros. | cadastro de alunos/produtos · busca por chave · validação · persistência em arquivo |
 | **Consultas em memória** | Filtrar, agrupar e juntar dados como em SQL. | filtros · group by · join entre tabelas · ordenação por várias colunas · top-k |
 | **Índices** | Acelerar buscas em grandes volumes. | índice com map · índice invertido · B-tree (ideia) · busca por intervalo |
-| **Transações e consistência** | Manter os dados corretos mesmo com falhas. | log de operações · desfazer (rollback) · controle de estoque · saldo bancário |
+| **Transações, atomicidade e consistência** | Manter os dados corretos mesmo com falhas e acessos simultâneos. | propriedades ACID · atomicidade (tudo ou nada) · log de operações e desfazer (rollback) · inconsistência de dados e como detectá-la · atualização perdida e leitura suja (simuladas) · controle de estoque · saldo bancário |
 
 <a id="jogos"></a>
 ## 🎮 Jogos e simulações
@@ -450,6 +452,7 @@ Proteger dados e validar informações.
 | **Criptografia moderna (simplificada)** | As ideias por trás do RSA e da troca de chaves. | RSA com números pequenos · Diffie-Hellman · XOR e one-time pad |
 | **Dígitos verificadores** | Validar documentos e códigos. | CPF e CNPJ · algoritmo de Luhn (cartões) · ISBN · código de barras EAN |
 | **Programação segura** | Evitar falhas que viram vulnerabilidades. | buffer overflow · sanitização de entrada · overflow de inteiros · princípio do menor privilégio |
+| **Fronteiras de confiança** | Decidir onde um dado deixa de ser confiável e validar exatamente ali. | mapear fronteiras de confiança (modelagem de ameaças simples) · validar na entrada e confiar dentro · autenticação vs autorização · controle de acesso por papéis (RBAC) · injeção de SQL e de comandos (simulada) · lista de permissão vs lista de bloqueio |
 
 <a id="qualidade"></a>
 ## 🧪 Testes, qualidade e boas práticas
@@ -464,6 +467,20 @@ Escrever código correto, legível e fácil de manter.
 | **Análise de complexidade (Big-O)** | Estimar quanto tempo e memória o algoritmo gasta. | notação O · melhor/pior caso · complexidade amortizada · limites de entrada |
 | **Compilação e organização do projeto** | Do código-fonte ao executável. | headers e .cpp · include guards · linker · CMake · namespaces |
 | **Depuração** | Encontrar e corrigir bugs de forma sistemática. | prints estratégicos · gdb · sanitizers · reproduzir o bug · busca binária no bug |
+
+<a id="engenharia"></a>
+## 🏗️ Engenharia de software
+
+Do requisito ao sistema em produção: design, processo, escala e operação, praticados em programas C++ testáveis.
+
+| Tema | O que é | Subtemas |
+|---|---|---|
+| **Requisitos funcionais e de qualidade** | Transformar requisitos escritos em regras que o programa verifica. | requisito funcional virando regra de negócio · critérios de aceitação (dado/quando/então) · requisitos de qualidade medidos (tempo de resposta, limites, disponibilidade) · rastrear requisito até o teste · achar requisitos conflitantes ou ambíguos |
+| **Metodologias ágeis (simuladas)** | Simular o dia a dia de um time ágil a partir de dados de entrada. | backlog priorizado · planejamento de sprint pela capacidade do time · story points e velocidade · gráfico de burndown em texto · quadro Kanban com limite de WIP · lead time e cycle time |
+| **Acoplamento e coesão** | Separar responsabilidades para que uma mudança não quebre o resto do sistema. | acoplamento forte vs fraco · coesão de módulos · depender de interfaces, não de implementações · lei de Deméter · grafo de dependências entre módulos (achar ciclos) · eventos para desacoplar |
+| **Código legado sem abstração e sem testes** | Deixar testável um código monolítico sem mudar o que ele faz. | testes de caracterização (golden master) · extrair funções de um main gigante · costuras (seams) e injeção de dependência · trocar relógio, aleatoriedade e E/S por versões falsas · refatorar em passos pequenos |
+| **Escalabilidade e capacidade** | Fazer o sistema aguentar mais carga dividindo e equilibrando o trabalho. | balanceamento de carga (round-robin, menos conexões) · particionamento e sharding · hashing consistente · cache com expiração (TTL) · limitação de taxa (token bucket) · filas e back-pressure |
+| **Observabilidade: logs, métricas e tracing** | Entender o que o sistema faz em produção pelos sinais que ele emite. | logs estruturados e níveis de log · contadores, histogramas e percentis (p50, p95, p99) · tracing com spans e ID de correlação · alertas por limite e por taxa de erro · SLI, SLO e orçamento de erro |
 
 <a id="desempenho"></a>
 ## 🚀 Desempenho e otimização
