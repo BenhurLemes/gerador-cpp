@@ -35,7 +35,10 @@ export function listAvoid(themes) {
 export const TESTABLE_RULE = `Todo exercício é corrigido rodando o programa com uma entrada (cin) e comparando a saída (cout) com a esperada.
 Se o tema envolver algo que não dá para testar assim (janelas, rede real, arquivos no disco, tempo real, aleatoriedade),
 SIMULE: leia os dados pela entrada padrão e peça uma saída determinística em texto (ex.: imagem como grade ASCII ou PPM em texto,
-pacotes como linhas de texto, threads com resultado final que não dependa da ordem de execução, sorteios com semente fixa).`;
+pacotes como linhas de texto, threads com resultado final que não dependa da ordem de execução, sorteios com semente fixa).
+Se o tema for de processo ou conceito (requisitos, metodologias ágeis, arquitetura, observabilidade), transforme-o em um programa:
+o aluno implementa as regras, cálculos ou validações do conceito sobre dados lidos da entrada (ex.: planejar uma sprint pela capacidade,
+calcular percentis de latência de um log, checar critérios de aceitação) e imprime um resultado determinístico.`;
 
 /** Bloco de foco no tema escolhido pelo usuário (vazio no modo variado). */
 export function focusText(sel) {
