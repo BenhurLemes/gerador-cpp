@@ -359,3 +359,18 @@ test('Gemini: cada modelo recebe o thinking que aceita, e nenhum modelo desligad
   assert.equal(sent['gemini-2.5-flash'].temperature, 1);
   assert.equal('gemini-2.0-flash' in sent, false);
 });
+
+test('parseJsonLoose conserta barras invertidas de LaTeX sem mexer nas válidas', () => {
+  const raw = String.raw`{"a": "$N \le 10 \cdot 2$", "b": "x\ny\\n \"q\" \u00e9"}`;
+  assert.deepEqual(parseJsonLoose(raw), { a: String.raw`$N \le 10 \cdot 2$`, b: 'x\ny\\n "q" é' });
+});
+
+test('generate-exercises: aceita a lista sem o objeto e tenta de novo se vier vazia', async () => {
+  const replies = [{ exercises: [] }, [{ title: 'A' }]];
+  let calls = 0;
+  globalThis.fetch = async () => geminiReply(replies[calls++]);
+  const res = await call(generateExercises, { difficulty: 'facil', themes: [{ theme: 'T', concept: 'c' }] });
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(calls, 2);
+  assert.equal(res.body.exercises[0].title, 'A');
+});

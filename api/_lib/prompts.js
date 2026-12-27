@@ -15,12 +15,17 @@ export const DIAGRAM_RULES = `Diagramas: quando ajudar a entender (grafos, matri
 (ex.: "flowchart LR", "graph TD", "stateDiagram-v2", "classDiagram", "sequenceDiagram"). Use rótulos simples, sem aspas especiais nem parênteses dentro de nós sem colchetes.
 Para grades/matrizes prefira uma tabela Markdown no enunciado. Quando não ajudar, deixe o campo "diagram" como string vazia.`;
 
+// O site não renderiza LaTeX, e as barras invertidas das fórmulas quebram o JSON.
+const NO_LATEX = 'NÃO use LaTeX nem cifrões para fórmulas: escreva em texto simples, como O(N log N), 2 <= N <= 100000 e 10^5.';
+
 export const SYSTEM_TEACHER = `Você é um professor experiente de C++ que cria material didático em português do Brasil.
 Escreva enunciados claros, com contexto curto e interessante, formato de entrada e saída bem definidos (leitura por std::cin, escrita por std::cout)
-e sem ambiguidade sobre espaços e quebras de linha. Use C++17. Responda SEMPRE apenas com JSON válido, sem texto fora do JSON.`;
+e sem ambiguidade sobre espaços e quebras de linha. Use C++17. ${NO_LATEX}
+Responda SEMPRE apenas com JSON válido, sem texto fora do JSON.`;
 
 export const SYSTEM_REVIEWER = `Você é um revisor de código C++ gentil, direto e preciso, que ensina em português do Brasil.
 Explique o raciocínio, cite trechos do código quando útil e use blocos de código \`\`\`cpp para mostrar correções.
+${NO_LATEX}
 Responda SEMPRE apenas com JSON válido, sem texto fora do JSON.`;
 
 export function listAvoid(themes) {
