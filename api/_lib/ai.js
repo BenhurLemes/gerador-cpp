@@ -4,31 +4,47 @@
 
 import { HttpError } from './http.js';
 
-const GEMINI_FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'];
+// Do mais rápido para o mais lento; todos têm plano gratuito.
+// Datas de desligamento: https://ai.google.dev/gemini-api/docs/deprecations
+const GEMINI_FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.6-flash', 'gemini-2.5-flash'];
 
-// Limite por chamada: a função da Vercel tem 60 s, então paramos antes e devolvemos um erro claro.
-const CALL_TIMEOUT_MS = 50_000;
+// A função da Vercel tem 60 s. Todas as tentativas de um pedido dividem este prazo,
+// para sempre devolvermos um erro claro antes de a Vercel derrubar a função.
+const TOTAL_TIMEOUT_MS = 50_000;
+// Limite por modelo: se um travar, ainda sobra tempo para o próximo responder.
+const MODEL_TIMEOUT_MS = 25_000;
+const MIN_ATTEMPT_MS = 3000;
 
-/** Desliga o "raciocínio" (thinking) nos modelos 2.5 Flash: fica bem mais rápido e cabe no tempo da Vercel. */
+/** Reduz o "raciocínio" (thinking) ao mínimo que cada modelo aceita, para caber no tempo da Vercel. */
 function thinkingConfig(model) {
-  return /2\.5-flash/.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {};
+  if (/2\.5-flash/.test(model)) return { thinkingConfig: { thinkingBudget: 0 } };
+  if (/^gemini-[12]\./.test(model)) return {};
+  // O 3.8 Flash recusa "minimal"; "low" é aceito por todos a partir do Gemini 3.
+  const minimal = /flash-lite|gemini-3\.[56]-flash/.test(model);
+  return { thinkingConfig: { thinkingLevel: minimal ? 'minimal' : 'low' } };
 }
 
-async function gemini({ system, prompt, temperature }) {
+/** A partir do Gemini 3 a temperatura é ignorada (e será recusada em modelos futuros). */
+function temperatureConfig(model, temperature) {
+  return /^gemini-[12]\./.test(model) ? { temperature } : {};
+}
+
+const isTimeout = (err) => err.name === 'TimeoutError' || err.name === 'AbortError';
+
+async function gemini({ system, prompt, temperature, deadline }) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new HttpError(500, 'GEMINI_API_KEY não configurada no servidor.');
   const models = [process.env.GEMINI_MODEL, ...GEMINI_FALLBACK_MODELS].filter(
     (m, i, all) => m && all.indexOf(m) === i,
   );
-  const deadline = Date.now() + CALL_TIMEOUT_MS;
   let lastError;
   for (const model of models) {
     const remaining = deadline - Date.now();
-    if (remaining < 3000) break;
+    if (remaining < MIN_ATTEMPT_MS) break;
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), remaining);
+    const started = Date.now();
     let res;
+    let data;
     try {
       res = await fetch(url, {
         method: 'POST',
@@ -36,32 +52,42 @@ async function gemini({ system, prompt, temperature }) {
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { temperature, responseMimeType: 'application/json', ...thinkingConfig(model) },
+          generationConfig: {
+            responseMimeType: 'application/json',
+            ...temperatureConfig(model, temperature),
+            ...thinkingConfig(model),
+          },
         }),
-        signal: controller.signal,
+        signal: AbortSignal.timeout(Math.min(remaining, MODEL_TIMEOUT_MS)),
+      });
+      data = await res.json().catch((err) => {
+        if (isTimeout(err)) throw err;
+        return {};
       });
     } catch (err) {
-      clearTimeout(timer);
-      if (err.name === 'AbortError') throw new HttpError(504, 'O Gemini demorou demais para responder. Tente de novo.');
-      throw new HttpError(502, 'Não consegui falar com o Gemini.');
-    }
-    const data = await res.json().catch(() => ({}));
-    clearTimeout(timer);
-    if (res.status === 404) {
-      lastError = new HttpError(502, `Modelo do Gemini não encontrado: ${model}`);
-      continue; // tenta o próximo modelo da lista
-    }
-    if (res.status === 503 || res.status === 500) {
-      // Modelo sobrecarregado (comum no plano gratuito): tenta o próximo da lista.
-      lastError = new HttpError(503, 'O Gemini está sobrecarregado agora. Tente de novo em instantes.');
+      if (!isTimeout(err)) throw new HttpError(502, 'Não consegui falar com o Gemini.');
+      console.warn(`Gemini ${model}: sem resposta em ${Date.now() - started} ms`);
+      lastError = new HttpError(504, 'O Gemini demorou demais para responder. Tente de novo.');
       continue;
     }
     if (!res.ok) {
-      const msg = data?.error?.message || res.statusText;
-      if (res.status === 429) {
-        throw new HttpError(429, 'Limite gratuito do Gemini atingido. Espere um minuto e tente de novo.');
+      console.warn(`Gemini ${model}: HTTP ${res.status} em ${Date.now() - started} ms`);
+      if (res.status === 404) {
+        // Modelo desligado ou indisponível para esta chave; não esconde um erro mais útil de antes.
+        lastError ||= new HttpError(502, `Modelo do Gemini não encontrado: ${model}`);
+        continue;
       }
-      throw new HttpError(502, `Erro do Gemini (${res.status}): ${msg}`);
+      if (res.status === 503 || res.status === 500) {
+        // Modelo sobrecarregado (comum no plano gratuito).
+        lastError = new HttpError(503, 'O Gemini está sobrecarregado agora. Tente de novo em instantes.');
+        continue;
+      }
+      if (res.status === 429) {
+        // O limite gratuito é contado por modelo, então o próximo ainda pode responder.
+        lastError = new HttpError(429, 'Limite gratuito do Gemini atingido. Espere um minuto e tente de novo.');
+        continue;
+      }
+      throw new HttpError(502, `Erro do Gemini (${res.status}): ${data?.error?.message || res.statusText}`);
     }
     const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
     if (!text) throw new HttpError(502, 'O Gemini não retornou conteúdo (talvez bloqueado por filtro).');
@@ -114,8 +140,9 @@ export async function askJson({ system, prompt, temperature = 0.7 }) {
   const name = (process.env.AI_PROVIDER || 'gemini').toLowerCase();
   const provider = PROVIDERS[name];
   if (!provider) throw new HttpError(500, `AI_PROVIDER desconhecido: ${name}`);
+  const deadline = Date.now() + TOTAL_TIMEOUT_MS;
   for (let attempt = 0; attempt < 2; attempt++) {
-    const text = await provider({ system, prompt, temperature });
+    const text = await provider({ system, prompt, temperature, deadline });
     try {
       return parseJsonLoose(text);
     } catch {
