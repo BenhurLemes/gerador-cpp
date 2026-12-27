@@ -10,10 +10,17 @@ import { readTopic } from './_lib/topic.js';
 
 const MAX_PER_CALL = 3;
 
+/** Às vezes a IA devolve a lista direto, sem o objeto {"exercises": [...]}. */
+function exerciseList(data) {
+  const list = Array.isArray(data) ? data : data?.exercises;
+  return Array.isArray(list) ? list.filter((ex) => ex && typeof ex === 'object') : [];
+}
+
 async function buildExercises(difficulty, themes, sel) {
   const data = await askJson({
     system: SYSTEM_TEACHER,
     temperature: 0.7,
+    isValid: (d) => exerciseList(d).length > 0,
     prompt: `Crie ${themes.length} exercícios de C++ nível ${DIFFICULTY_LABEL[difficulty]}, um para cada tema abaixo, na mesma ordem:
 ${themes.map((t, i) => `${i + 1}. ${t.theme} (conceito: ${t.concept})`).join('\n')}
 
@@ -35,8 +42,7 @@ Para cada exercício, produza:
 
 Responda: {"exercises": [ ... ]}`,
   });
-  const list = Array.isArray(data.exercises) ? data.exercises : [];
-  return list.slice(0, themes.length);
+  return exerciseList(data).slice(0, themes.length);
 }
 
 function sanitize(ex, i) {

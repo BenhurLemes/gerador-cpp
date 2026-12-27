@@ -122,21 +122,37 @@ async function groq({ system, prompt, temperature }) {
 
 const PROVIDERS = { gemini, groq };
 
+/** Dobra barras invertidas que não formam um escape JSON válido (ex.: "\le" de uma fórmula em LaTeX). */
+function fixEscapes(text) {
+  return text.replace(/\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4})?/g, (m) => (m.length > 1 ? m : '\\\\'));
+}
+
+function parseOrRepair(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return JSON.parse(fixEscapes(text));
+  }
+}
+
 /** Extrai um objeto JSON de uma resposta de modelo (tolera ```json ... ```). */
 export function parseJsonLoose(text) {
   const cleaned = String(text).trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
   try {
-    return JSON.parse(cleaned);
+    return parseOrRepair(cleaned);
   } catch {
     const start = cleaned.indexOf('{');
     const end = cleaned.lastIndexOf('}');
-    if (start >= 0 && end > start) return JSON.parse(cleaned.slice(start, end + 1));
+    if (start >= 0 && end > start) return parseOrRepair(cleaned.slice(start, end + 1));
     throw new Error('Resposta da IA não é JSON.');
   }
 }
 
-/** Pede à IA uma resposta em JSON. Tenta de novo uma vez se o JSON vier quebrado. */
-export async function askJson({ system, prompt, temperature = 0.7 }) {
+/**
+ * Pede à IA uma resposta em JSON. Tenta de novo uma vez se o JSON vier quebrado
+ * ou se `isValid` (opcional) recusar o conteúdo.
+ */
+export async function askJson({ system, prompt, temperature = 0.7, isValid = () => true }) {
   const name = (process.env.AI_PROVIDER || 'gemini').toLowerCase();
   const provider = PROVIDERS[name];
   if (!provider) throw new HttpError(500, `AI_PROVIDER desconhecido: ${name}`);
@@ -144,9 +160,12 @@ export async function askJson({ system, prompt, temperature = 0.7 }) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const text = await provider({ system, prompt, temperature, deadline });
     try {
-      return parseJsonLoose(text);
+      const data = parseJsonLoose(text);
+      if (isValid(data)) return data;
     } catch {
-      if (attempt === 1) throw new HttpError(502, 'A IA respondeu em um formato inválido. Tente de novo.');
+      // JSON quebrado: tenta de novo abaixo.
     }
+    console.warn(`IA: resposta em formato inválido (tentativa ${attempt + 1})`);
   }
+  throw new HttpError(502, 'A IA respondeu em um formato inválido. Tente de novo.');
 }
