@@ -74,8 +74,8 @@ test('generate-themes: devolve 10 temas e repassa os temas usados', async () => 
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
   assert.equal(res.body.themes.length, 10);
   assert.match(prompt, /Fibonacci — coelhos/);
-  // gemini-2.5-flash: raciocínio desligado para responder rápido
-  assert.deepEqual(body.generationConfig.thinkingConfig, { thinkingBudget: 0 });
+  // modelo padrão com raciocínio mínimo para responder rápido
+  assert.deepEqual(body.generationConfig.thinkingConfig, { thinkingLevel: 'minimal' });
 });
 
 test('generate-exercises: gera só os temas recebidos (no máximo 3 por chamada)', async () => {
@@ -110,7 +110,7 @@ test('Gemini: modelo sobrecarregado (503) passa para o próximo', async () => {
   };
   const res = await call(reviewExercise, { code: 'x', exercise: {} });
   assert.equal(res.body.verdict, 'correto');
-  assert.match(urls[1], /gemini-2\.0-flash/);
+  assert.notEqual(urls[1], urls[0]);
 });
 
 test('generate-exercises: dificuldade inválida → 400', async () => {
@@ -271,4 +271,91 @@ test('study-guide: gera e normaliza a revisão do tema', async () => {
 test('study-guide: exige um tema', async () => {
   const res = await call(studyGuide, { difficulty: 'facil' });
   assert.equal(res.statusCode, 400);
+});
+
+const TEMAS = Array.from({ length: 10 }, (_, i) => ({ theme: `T${i}`, concept: 'c' }));
+const modelOf = (url) => decodeURIComponent(String(url).match(/models\/([^:]+):/)[1]);
+
+test('Gemini: modelo que trava passa para o próximo dentro do prazo', async (t) => {
+  const timeouts = [];
+  t.mock.method(AbortSignal, 'timeout', (ms) => {
+    timeouts.push(ms);
+    return new AbortController().signal;
+  });
+  const tried = [];
+  globalThis.fetch = async (url) => {
+    tried.push(modelOf(url));
+    if (tried.length === 1) throw new DOMException('timeout', 'TimeoutError');
+    return geminiReply({ themes: TEMAS });
+  };
+  const res = await call(generateThemes, { difficulty: 'facil' });
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(tried.length, 2);
+  assert.notEqual(tried[0], tried[1]);
+  assert.ok(timeouts[0] <= 25_000);
+});
+
+test('Gemini: corpo que trava depois dos cabeçalhos também conta como demora', async () => {
+  let calls = 0;
+  globalThis.fetch = async () => {
+    if (++calls > 1) return geminiReply({ themes: TEMAS });
+    return { ok: true, status: 200, json: async () => { throw new DOMException('timeout', 'TimeoutError'); } };
+  };
+  const res = await call(generateThemes, { difficulty: 'facil' });
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+});
+
+test('Gemini: nova tentativa por JSON inválido usa o mesmo prazo de 50 s', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 0 });
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    t.mock.timers.setTime(calls * 24_000);
+    return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'não é json' }] } }] }) };
+  };
+  const seen = [];
+  t.mock.method(AbortSignal, 'timeout', (ms) => (seen.push(ms), new AbortController().signal));
+  const res = await call(generateThemes, { difficulty: 'facil' });
+  assert.equal(res.statusCode, 502);
+  assert.deepEqual(seen, [25_000, 25_000]);
+  // Com pouco tempo restante, o segundo pedido recebe só o que sobrou.
+  calls = 0;
+  seen.length = 0;
+  t.mock.timers.setTime(0);
+  globalThis.fetch = async () => {
+    t.mock.timers.setTime(40_000);
+    return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'não é json' }] } }] }) };
+  };
+  await call(generateThemes, { difficulty: 'facil' });
+  assert.deepEqual(seen, [25_000, 10_000]);
+});
+
+test('Gemini: limite por minuto (429) em um modelo tenta o próximo', async () => {
+  let calls = 0;
+  globalThis.fetch = async () =>
+    ++calls === 1 ? { ok: false, status: 429, json: async () => ({}) } : geminiReply({ themes: TEMAS });
+  const res = await call(generateThemes, { difficulty: 'facil' });
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  globalThis.fetch = async () => ({ ok: false, status: 429, json: async () => ({}) });
+  assert.equal((await call(generateThemes, { difficulty: 'facil' })).statusCode, 429);
+});
+
+test('Gemini: cada modelo recebe o thinking que aceita, e nenhum modelo desligado é usado', async () => {
+  const sent = {};
+  globalThis.fetch = async (url, opts) => {
+    sent[modelOf(url)] = JSON.parse(opts.body).generationConfig;
+    return { ok: false, status: 503, json: async () => ({}) };
+  };
+  process.env.GEMINI_MODEL = 'gemini-3.8-flash';
+  try {
+    await call(generateThemes, { difficulty: 'facil' });
+  } finally {
+    delete process.env.GEMINI_MODEL;
+  }
+  assert.deepEqual(sent['gemini-3.8-flash'].thinkingConfig, { thinkingLevel: 'low' });
+  assert.deepEqual(sent['gemini-3.5-flash-lite'].thinkingConfig, { thinkingLevel: 'minimal' });
+  assert.equal('temperature' in sent['gemini-3.5-flash-lite'], false);
+  assert.deepEqual(sent['gemini-2.5-flash'].thinkingConfig, { thinkingBudget: 0 });
+  assert.equal(sent['gemini-2.5-flash'].temperature, 1);
+  assert.equal('gemini-2.0-flash' in sent, false);
 });

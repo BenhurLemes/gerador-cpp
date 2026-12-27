@@ -27,7 +27,7 @@ async function post(path, body, retry = true) {
     }
   }
   if (!res.ok) {
-    if (res.status === 504) throw new Error('O servidor demorou demais. Tente de novo.');
+    if (res.status === 504) throw new Error(data.error || 'O servidor demorou demais. Tente de novo.');
     throw new Error(data.error || `Erro ${res.status}`);
   }
   return data;
